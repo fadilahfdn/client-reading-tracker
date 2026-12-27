@@ -1,5 +1,5 @@
 // src/components/Dashboard.jsx
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 const API_URL = import.meta.env.VITE_API_URL || "https://reading-tracker-api-8jpa.onrender.com";
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
@@ -16,21 +16,43 @@ function Dashboard() {
 
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [bookToDelete, setBookToDelete] = useState(null);
-  
+
   const [toast, setToast] = useState(null);
-  const [modalConfig, setModalConfig] = useState({ isOpen: false, bukuPilihan: null, inputHal: 300, startHal: 0 });
+  const [modalConfig, setModalConfig] = useState({
+    isOpen: false,
+    bukuPilihan: null,
+    inputHal: '300',
+    startHal: '0',
+  });
   const [filterStatus, setFilterStatus] = useState('all'); // Pilihan: 'all', 'unread', 'reading', 'completed'
+  const [pageDrafts, setPageDrafts] = useState({});
 
   const [isDarkMode, setIsDarkMode] = useState(() => {
     return localStorage.getItem('theme') === 'dark';
   });
 
   const navigate = useNavigate();
+  const toastTimerRef = useRef(null);
+  const skipBlurBookIdRef = useRef(null);
 
-  const showToast = (message, type = 'info') => {
+  const showToast = useCallback((message, type = 'info') => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
     setToast({ message, type });
-    setTimeout(() => setToast(null), 3000);
-  };
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 3000);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (isDarkMode) {
@@ -58,13 +80,13 @@ function Dashboard() {
             Authorization: `Bearer ${token}`
           }
         });
-        setBukuList(response.data);
+        setBukuList(Array.isArray(response.data) ? response.data : []);
       } catch (error) {
         if (error.response && error.response.status === 401) {
           localStorage.removeItem('token');
           navigate('/login');
         } else {
-          setPesanError("Gagal mengambil daftar buku.");
+          showToast(error.response?.data?.message || "Gagal mengambil daftar buku.", "error");
         }
       } finally {
         setLoading(false);
@@ -72,52 +94,86 @@ function Dashboard() {
     };
 
     fetchBuku();
-  }, [navigate]);
+  }, [navigate, showToast]);
+
+  const clearPageDraft = (bookId) => {
+    setPageDrafts((prev) => {
+      if (!(bookId in prev)) return prev;
+      const next = { ...prev };
+      delete next[bookId];
+      return next;
+    });
+  };
 
   // fungsi mencari buku ke open library
   const handleCariBuku = async (e) => {
     e.preventDefault();
-    if (!queryPencarian) return;
+    const trimmedQuery = queryPencarian.trim();
+    if (!trimmedQuery) return;
 
     setLoadingCari(true);
     setHasilPencarian([]);
     const token = localStorage.getItem('token');
 
     try {
-      // Menembak ke backend
-      const response = await axios.get(`${API_URL}/books/search?title=${queryPencarian}`, {
+      // Menembak ke backend dengan query param yang otomatis di-encode Axios
+      const response = await axios.get(`${API_URL}/books/search`, {
+        params: { title: trimmedQuery },
         headers: { Authorization: `Bearer ${token}` }
       });
-      
+
       setHasilPencarian(response.data.results || []);
     } catch (error) {
-      showToast("Terjadi kesalahan saat mencari buku.", "error");
+      showToast(error.response?.data?.message || "Terjadi kesalahan saat mencari buku.", "error");
     } finally {
       setLoadingCari(false);
     }
   };
 
-  // fungsi menambah buku ke database
+  // fungsi membuka modal tambah buku
   const handleKlikTambah = (bukuPilihan) => {
-    let totalHal = bukuPilihan.totalPages || 0;
-    
-   setModalConfig({ 
-      isOpen: true, 
-      bukuPilihan: bukuPilihan, 
-      inputHal: totalHal > 0 ? totalHal : 300,
-      startHal: 0 
+    const totalHal = Number(bukuPilihan.totalPages) || 0;
+
+    setModalConfig({
+      isOpen: true,
+      bukuPilihan,
+      inputHal: String(totalHal > 0 ? totalHal : 300),
+      startHal: '0',
     });
   };
 
   // Fungsi riil penembak Axios
   const eksekusiSimpanBuku = async () => {
     const { bukuPilihan, inputHal, startHal } = modalConfig;
+    if (!bukuPilihan) return;
+
+    const startRaw = String(startHal ?? '').trim();
+    const endRaw = String(inputHal ?? '').trim();
+
+    const startPage = startRaw === '' ? 0 : Number(startRaw);
+    const endPage = endRaw === '' ? NaN : Number(endRaw);
+
+    if (!Number.isInteger(startPage) || startPage < 0) {
+      showToast("Halaman awal harus berupa bilangan bulat minimal 0.", "error");
+      return;
+    }
+
+    if (!Number.isInteger(endPage) || endPage < 1) {
+      showToast("Total halaman buku harus berupa bilangan bulat minimal 1.", "error");
+      return;
+    }
+
+    if (endPage <= startPage) {
+      showToast("Total halaman buku harus lebih besar dari halaman awal.", "error");
+      return;
+    }
+
     const token = localStorage.getItem('token');
     const dataBukuBaru = {
       title: bukuPilihan.title,
-      author: bukuPilihan.author, 
-      startPage: startHal,
-      endPage: inputHal,
+      author: bukuPilihan.author,
+      startPage,
+      endPage,
       coverUrl: bukuPilihan.coverUrl || null
     };
 
@@ -125,11 +181,11 @@ function Dashboard() {
       const response = await axios.post(`${API_URL}/books`, dataBukuBaru, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      setBukuList([...bukuList, response.data]); 
+      setBukuList((prev) => [...prev, response.data]);
       setHasilPencarian([]);
       setQueryPencarian('');
-      setModalConfig({ isOpen: false, bukuPilihan: null, inputHal: 300, startHal: 0 }); // Tutup modal
-      
+      setModalConfig({ isOpen: false, bukuPilihan: null, inputHal: '300', startHal: '0' });
+
       // Jika tab saat ini bukan "Semua" atau "Belum Dibaca", pindahkan otomatis
       if (filterStatus !== 'all' && filterStatus !== 'unread') {
         setFilterStatus('unread');
@@ -151,17 +207,17 @@ function Dashboard() {
   const executeHapusBuku = async () => {
     if (!bookToDelete) return;
     const token = localStorage.getItem('token');
-    
+
     try {
       await axios.delete(`${API_URL}/books/${bookToDelete}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      setBukuList(bukuList.filter((b) => b.id !== bookToDelete));
+      setBukuList((prev) => prev.filter((b) => b.id !== bookToDelete));
+      clearPageDraft(bookToDelete);
       showToast("Buku berhasil dihapus", "success");
     } catch (error) {
-      showToast("Gagal menghapus buku", "error");
+      showToast(error.response?.data?.message || "Gagal menghapus buku", "error");
     } finally {
-      // Tutup modal dan bersihkan state setelah selesai
       setIsDeleteModalOpen(false);
       setBookToDelete(null);
     }
@@ -173,56 +229,103 @@ function Dashboard() {
     setBookToDelete(null);
   };
 
-  // fungsi untuk update status buku
-  const handleUpdateProgres = async (buku, inputHalaman) => {
+  // fungsi untuk update progress buku ke backend
+  const handleUpdateProgres = async (buku, targetPage) => {
     const token = localStorage.getItem('token');
-    let pageNumber = parseInt(inputHalaman) || 0;
+    const pageNumber = Number(targetPage);
 
-    // Cegah pengiriman nilai negatif
-    if (pageNumber < 0) pageNumber = 0;
-    
+    if (!Number.isInteger(pageNumber)) {
+      showToast("Nomor halaman harus berupa bilangan bulat.", "error");
+      clearPageDraft(buku.id);
+      return;
+    }
+
+    if (pageNumber < buku.startPage) {
+      showToast(`Halaman tidak boleh lebih kecil dari halaman awal (${buku.startPage} hal).`, "error");
+      clearPageDraft(buku.id);
+      return;
+    }
+
     if (buku.endPage > 0 && pageNumber > buku.endPage) {
-      pageNumber = buku.endPage;
+      showToast(`Halaman tidak boleh melebihi total halaman (${buku.endPage} hal).`, "error");
+      clearPageDraft(buku.id);
+      return;
     }
 
     try {
-      const response = await axios.put(`${API_URL}/books/${buku.id}/progress`, 
-        { currentPage: pageNumber }, 
+      const response = await axios.put(
+        `${API_URL}/books/${buku.id}/progress`,
+        { currentPage: pageNumber },
         { headers: { Authorization: `Bearer ${token}` } }
       );
-      
-      // Ambil data buku yang sudah di-update dari respons JSON controller
+
       const updatedBook = response.data.book;
-      
-      setBukuList(bukuList.map((item) => 
-        item.id === buku.id ? updatedBook : item
-      ));
+
+      setBukuList((prev) =>
+        prev.map((item) => (item.id === buku.id ? updatedBook : item))
+      );
 
       if (updatedBook.status === 'completed' && buku.status !== 'completed') {
-         showToast(response.data.message, "success");
+        showToast(response.data.message, "success");
       }
-
     } catch (error) {
       showToast(error.response?.data?.message || "Gagal memperbarui progres.", "error");
+    } finally {
+      clearPageDraft(buku.id);
     }
   };
 
-  const handleUpdateReview = async (id, newRating, newReview) => {
+  // Mengirim draft halaman hanya saat onBlur atau Enter
+  const handleCommitProgres = async (buku) => {
+    const raw = pageDrafts[buku.id];
+    if (raw === undefined) return;
+
+    const trimmed = String(raw).trim();
+    if (trimmed === '') {
+      clearPageDraft(buku.id);
+      return;
+    }
+
+    const parsed = Number(trimmed);
+    if (!Number.isInteger(parsed)) {
+      showToast("Nomor halaman harus berupa bilangan bulat.", "error");
+      clearPageDraft(buku.id);
+      return;
+    }
+
+    if (parsed === buku.currentPage) {
+      clearPageDraft(buku.id);
+      return;
+    }
+
+    await handleUpdateProgres(buku, parsed);
+  };
+
+  // Payload parsial: { rating } atau { review } saja
+  const handleUpdateReview = async (id, payload) => {
     const token = localStorage.getItem('token');
     try {
-      const response = await axios.put(`${API_URL}/books/${id}/review`, 
-        { rating: newRating, review: newReview },
+      const response = await axios.put(
+        `${API_URL}/books/${id}/review`,
+        payload,
         { headers: { Authorization: `Bearer ${token}` } }
       );
-      
-      // Perbarui state lokal agar UI langsung berubah tanpa perlu refresh
-      setBukuList(bukuList.map((item) => 
-        item.id === id ? { ...item, rating: newRating, review: newReview } : item
-      ));
-      
-      showToast("Ulasan berhasil disimpan!", "success");
+
+      const updatedBook = response.data.book;
+      setBukuList((prev) =>
+        prev.map((item) => {
+          if (item.id !== id) return item;
+          return {
+            ...item,
+            ...(Object.prototype.hasOwnProperty.call(payload, 'rating') ? { rating: updatedBook.rating } : {}),
+            ...(Object.prototype.hasOwnProperty.call(payload, 'review') ? { review: updatedBook.review } : {}),
+          };
+        })
+      );
+
+      showToast(response.data.message || "Ulasan berhasil disimpan!", "success");
     } catch (error) {
-      showToast("Gagal menyimpan ulasan.", "error");
+      showToast(error.response?.data?.message || "Gagal menyimpan ulasan.", "error");
     }
   };
 
@@ -236,7 +339,7 @@ function Dashboard() {
     if (statusSistem === 'unread') return 'Belum Dibaca';
     if (statusSistem === 'reading') return 'Sedang Dibaca';
     if (statusSistem === 'completed') return 'Selesai';
-    return statusSistem; // Fallback
+    return statusSistem;
   };
 
   // format tanggal mulai dan selesai baca
@@ -260,7 +363,9 @@ function Dashboard() {
     return buku.status === filterStatus;
   });
 
-  // === UI SAAT LOADING (SKELETON ANIMATION) ===
+  const modalEndNum = Number(modalConfig.inputHal);
+
+  // UI SAAT LOADING (SKELETON ANIMATION)
   if (loading) {
     return (
       <div className="dashboard-container">
@@ -268,10 +373,10 @@ function Dashboard() {
           <h2>My Reading Tracker</h2>
           <div className="skeleton-box" style={{ width: '80px', height: '35px', borderRadius: '6px' }}></div>
         </div>
-        
+
         {/* Skeleton Kotak Pencarian */}
         <div className="skeleton-box" style={{ width: '100%', height: '120px', borderRadius: '12px', marginBottom: '40px' }}></div>
-        
+
         <h3>Koleksi Buku Saya</h3>
         <ul className="book-grid">
           {[1, 2, 3, 4, 5, 6].map((n) => (
@@ -290,54 +395,50 @@ function Dashboard() {
     );
   }
 
-  // === UI UTAMA (SETELAH LOADING SELESAI) ===
+  // UI UTAMA (SETELAH LOADING SELESAI)
   return (
     <div className="dashboard-container">
-      
-      {toast && (
-        <div className="toast-container">
-          <div className={`toast ${toast.type}`}>
-            {toast.type === 'success' ? '✅' : toast.type === 'error' ? '❌' : 'ℹ️'} 
-            {toast.message}
-          </div>
-        </div>
-      )}
 
       {modalConfig.isOpen && (
         <div className="modal-overlay">
           <div className="modal-box">
             <h3 className="modal-title">Konfirmasi Buku Baru</h3>
             <p style={{ marginBottom: '20px' }}>
-              Atur detail membaca untuk <strong>"{modalConfig.bukuPilihan?.title}</strong>:
+              Atur detail membaca untuk <strong>"{modalConfig.bukuPilihan?.title}"</strong>:
             </p>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '15px', marginBottom: '20px' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
                 <label style={{ fontSize: '0.9em', fontWeight: 'bold' }}>Mulai dari halaman berapa?</label>
-                <input 
-                  type="number" 
+                <input
+                  type="number"
                   className="modal-input"
                   value={modalConfig.startHal}
                   min="0"
-                  max={modalConfig.inputHal}
-                  onChange={(e) => setModalConfig({ ...modalConfig, startHal: parseInt(e.target.value) || 0 })}
+                  step="1"
+                  max={Number.isInteger(modalEndNum) && modalEndNum > 0 ? modalEndNum - 1 : 0}
+                  onChange={(e) => setModalConfig((prev) => ({ ...prev, startHal: e.target.value }))}
                 />
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
                 <label style={{ fontSize: '0.9em', fontWeight: 'bold' }}>Total Halaman Buku:</label>
-                <input 
-                  type="number" 
+                <input
+                  type="number"
                   className="modal-input"
                   value={modalConfig.inputHal}
                   min="1"
-                  onChange={(e) => setModalConfig({ ...modalConfig, inputHal: parseInt(e.target.value) || 0 })}
+                  step="1"
+                  onChange={(e) => setModalConfig((prev) => ({ ...prev, inputHal: e.target.value }))}
                 />
               </div>
             </div>
 
             <div className="modal-actions">
-              <button className="btn-cancel" onClick={() => setModalConfig({ isOpen: false, bukuPilihan: null, inputHal: 300, startHal: 0 })}>
+              <button
+                className="btn-cancel"
+                onClick={() => setModalConfig({ isOpen: false, bukuPilihan: null, inputHal: '300', startHal: '0' })}
+              >
                 Batal
               </button>
               <button className="btn-confirm" onClick={eksekusiSimpanBuku}>
@@ -348,7 +449,7 @@ function Dashboard() {
         </div>
       )}
 
-      { /* Modal konfirmasi hapus */ }
+      {/* Modal konfirmasi hapus */}
       {isDeleteModalOpen && (
         <div className="modal-overlay">
           <div className="modal-content delete-modal">
@@ -376,8 +477,8 @@ function Dashboard() {
       <div className="header">
         <h2>My Reading Tracker</h2>
         <div className="header-actions">
-          <button 
-            className="btn-theme" 
+          <button
+            className="btn-theme"
             onClick={() => setIsDarkMode(!isDarkMode)}
             title="Ganti Mode Tampilan"
             style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
@@ -387,11 +488,11 @@ function Dashboard() {
           </button>
           <button className="btn-logout" onClick={handleLogout}>
             <LogOut size={16} /> Logout
-            </button>
+          </button>
         </div>
       </div>
 
-      {/* === KERANGKA WIDGET STATISTIK === */}
+      {/* KERANGKA WIDGET STATISTIK */}
       <div className="stats-container">
         <div className="stat-card">
           <span className="stat-value">{totalBukuTersimpan}</span>
@@ -407,14 +508,14 @@ function Dashboard() {
         </div>
       </div>
 
-      {/* === KERANGKA Kolom Pencarian === */}
+      {/* KERANGKA Kolom Pencarian */}
       <div className="search-section">
         <h3 style={{ marginTop: 0 }}>Cari Buku</h3>
         <form className="search-form" onSubmit={handleCariBuku}>
-          <input 
-            type="text" 
+          <input
+            type="text"
             className="search-input"
-            placeholder="Ketik judul buku (contoh: Atomic Habits)" 
+            placeholder="Ketik judul buku (contoh: Atomic Habits)"
             value={queryPencarian}
             onChange={(e) => setQueryPencarian(e.target.value)}
           />
@@ -432,7 +533,7 @@ function Dashboard() {
                     <img src={buku.coverUrl} alt="cover" className="book-cover-img" style={{ width: '40px', height: '60px' }} />
                   ) : (
                     <div className="book-cover-placeholder" style={{ width: '40px', height: '60px', fontSize: '1em' }}>
-                    <BookOpen size={24} color="var(--text-muted)" />
+                      <BookOpen size={24} color="var(--text-muted)" />
                     </div>
                   )}
                   <span>
@@ -471,7 +572,7 @@ function Dashboard() {
 
       {bukuTampil.length === 0 ? (
         <p style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '40px', background: 'var(--bg-section)', borderRadius: '12px' }}>
-          {filterStatus === 'all' 
+          {filterStatus === 'all'
             ? "Belum ada buku di rak Anda. Mulai cari dan tambahkan buku pertama Anda!"
             : `Tidak ada buku dengan status "${terjemahkanStatus(filterStatus)}" saat ini.`}
         </p>
@@ -479,6 +580,8 @@ function Dashboard() {
         <ul className="book-grid">
           {bukuTampil.map((buku, index) => {
             const persentase = buku.endPage > 0 ? Math.round(((buku.currentPage || 0) / buku.endPage) * 100) : 0;
+            const nilaiInputHalaman = pageDrafts[buku.id] ?? String(buku.currentPage ?? 0);
+
             return (
               <li key={buku.id} className="book-card" style={{ animationDelay: `${index * 0.05}s` }}>
                 <div>
@@ -488,7 +591,7 @@ function Dashboard() {
                     ) : (
                       <div className="book-cover-placeholder">📖</div>
                     )}
-                    
+
                     <div className="book-info">
                       <div className="book-header" style={{ marginBottom: 0 }}>
                         <div>
@@ -502,7 +605,7 @@ function Dashboard() {
                           )}
                         </div>
                         <button className="btn-delete" title="Hapus Buku" onClick={() => handleHapusBuku(buku.id)}>
-                        <Trash2 size={18} />
+                          <Trash2 size={18} />
                         </button>
                       </div>
                       <span className={`badge ${buku.status}`}>
@@ -518,47 +621,77 @@ function Dashboard() {
                     {persentase}% Selesai
                   </div>
                 </div>
-                
+
                 <div className="book-controls">
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <input 
-                      type="number" 
+                    <input
+                      type="number"
                       className="page-input"
-                      min="0"
-                      max={buku.endPage || 9999}
-                      value={buku.currentPage || 0}
-                      onChange={(e) => handleUpdateProgres(buku, e.target.value)}
+                      min={buku.startPage || 0}
+                      max={buku.endPage > 0 ? buku.endPage : undefined}
+                      step="1"
+                      value={nilaiInputHalaman}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        setPageDrafts((prev) => ({ ...prev, [buku.id]: value }));
+                      }}
+                      onBlur={() => {
+                        if (skipBlurBookIdRef.current === buku.id) {
+                          skipBlurBookIdRef.current = null;
+                          return;
+                        }
+                        handleCommitProgres(buku);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          e.currentTarget.blur();
+                        } else if (e.key === 'Escape') {
+                          skipBlurBookIdRef.current = buku.id;
+                          clearPageDraft(buku.id);
+                          e.currentTarget.blur();
+                        }
+                      }}
                     />
                     <span style={{ fontSize: '0.9em', color: 'var(--text-muted)' }}>/ {buku.endPage || '?'} hal</span>
                   </div>
 
                   {buku.status !== 'completed' && buku.endPage > 0 && (
-                    <button className="btn-done" onClick={() => handleUpdateProgres(buku, buku.endPage)}>
+                    <button
+                      className="btn-done"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => handleUpdateProgres(buku, buku.endPage)}
+                    >
                       <CheckCircle size={16} /> Selesai
                     </button>
                   )}
                 </div>
 
-                {/* === Fitur Rating dan Ulasan (Hanya muncul jika buku tamat) === */}
+                {/* Fitur Rating dan Ulasan (Hanya muncul jika buku tamat) */}
                 {buku.status === 'completed' && (
                   <div className="review-container">
                     <div className="star-rating">
                       {[1, 2, 3, 4, 5].map((star) => (
-                        <Star 
-                          key={star} 
-                          size={20} 
-                          fill={buku.rating >= star ? "#fbbf24" : "none"}
-                          color={buku.rating >= star ? "#fbbf24" : "var(--border-color)"}
-                          onClick={() => handleUpdateReview(buku.id, star, buku.review)}
+                        <Star
+                          key={star}
+                          size={20}
+                          fill={(buku.rating || 0) >= star ? "#fbbf24" : "none"}
+                          color={(buku.rating || 0) >= star ? "#fbbf24" : "var(--border-color)"}
+                          onClick={() => handleUpdateReview(buku.id, { rating: Number(star) })}
                           className="star-icon"
                         />
                       ))}
                     </div>
-                    <textarea 
+                    <textarea
                       className="review-input"
                       placeholder="Bagaimana pendapat Anda tentang buku ini?..."
+                      maxLength={2000}
                       defaultValue={buku.review || ''}
-                      onBlur={(e) => handleUpdateReview(buku.id, buku.rating, e.target.value)}
+                      onBlur={(e) => {
+                        const newReview = e.target.value;
+                        if (newReview.trim() === (buku.review || '').trim()) return;
+                        handleUpdateReview(buku.id, { review: newReview });
+                      }}
                     />
                   </div>
                 )}
@@ -566,6 +699,14 @@ function Dashboard() {
             );
           })}
         </ul>
+      )}
+      {toast && (
+        <div className="toast-container">
+          <div className={`toast ${toast.type}`}>
+            {toast.type === 'success' ? '' : toast.type === 'error' ? '' : ''}
+            {toast.message}
+          </div>
+        </div>
       )}
     </div>
   );
