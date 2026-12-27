@@ -3,8 +3,38 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 const API_URL = import.meta.env.VITE_API_URL || "https://reading-tracker-api-8jpa.onrender.com";
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
-import { Trash2, Sun, Moon, LogOut, CheckCircle, BookOpen, Star, AlertTriangle } from 'lucide-react';
+import { Trash2, Sun, Moon, LogOut, CheckCircle, BookOpen, Star, AlertTriangle, Download } from 'lucide-react';
 import './Dashboard.css';
+
+const getFilenameFromContentDisposition = (headerValue, fallback = 'reading-tracker-books.csv') => {
+  if (!headerValue || typeof headerValue !== 'string') return fallback;
+
+  let extracted = '';
+  const utf8Match = headerValue.match(/filename\*\s*=\s*UTF-8''([^;]+)/i);
+  if (utf8Match?.[1]) {
+    try {
+      extracted = decodeURIComponent(utf8Match[1].trim().replace(/^["']|["']$/g, ''));
+    } catch {
+      extracted = '';
+    }
+  }
+
+  if (!extracted) {
+    const basicMatch = headerValue.match(/filename\s*=\s*(?:"([^"]+)"|([^;\r\n]+))/i);
+    if (basicMatch) {
+      extracted = (basicMatch[1] || basicMatch[2] || '').trim();
+    }
+  }
+
+  const withoutPath = extracted.split(/[\\/]/).pop() || '';
+  const cleanName = Array.from(withoutPath)
+    .filter((ch) => ch.charCodeAt(0) >= 32 && ch.charCodeAt(0) !== 127)
+    .join('')
+    .replace(/[<>:"|?*]/g, '_')
+    .trim();
+
+  return cleanName || fallback;
+};
 
 function Dashboard() {
   const [bukuList, setBukuList] = useState([]);
@@ -13,6 +43,7 @@ function Dashboard() {
   const [queryPencarian, setQueryPencarian] = useState('');
   const [hasilPencarian, setHasilPencarian] = useState([]);
   const [loadingCari, setLoadingCari] = useState(false);
+  const [loadingExport, setLoadingExport] = useState(false);
 
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [bookToDelete, setBookToDelete] = useState(null);
@@ -329,6 +360,63 @@ function Dashboard() {
     }
   };
 
+  // Mengekspor seluruh koleksi buku ke file CSV dengan nama file dari header server
+  const handleExportCsv = async () => {
+    if (loadingExport) return;
+    const token = localStorage.getItem('token');
+    if (!token) {
+      navigate('/login');
+      return;
+    }
+
+    setLoadingExport(true);
+    try {
+      const response = await axios.get(`${API_URL}/books/export`, {
+        params: { format: 'csv' },
+        headers: { Authorization: `Bearer ${token}` },
+        responseType: 'blob',
+      });
+
+      const contentDisposition = response.headers?.['content-disposition'];
+      const filename = getFilenameFromContentDisposition(contentDisposition);
+
+      const blob = new Blob([response.data], { type: 'text/csv;charset=utf-8;' });
+      const objectUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.setAttribute('download', filename);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.setTimeout(() => window.URL.revokeObjectURL(objectUrl), 1000);
+
+      showToast(`File "${filename}" berhasil diunduh!`, 'success');
+    } catch (error) {
+      if (error.response?.status === 401) {
+        localStorage.removeItem('token');
+        navigate('/login');
+        return;
+      }
+
+      let errorMessage = 'Gagal mengekspor data buku ke CSV.';
+      if (error.response?.data instanceof Blob) {
+        try {
+          const text = await error.response.data.text();
+          const parsed = JSON.parse(text);
+          if (parsed?.message) errorMessage = parsed.message;
+        } catch {
+          // Pertahankan pesan fallback jika isi Blob bukan JSON
+        }
+      } else if (error.response?.data?.message) {
+        errorMessage = error.response.data.message;
+      }
+
+      showToast(errorMessage, 'error');
+    } finally {
+      setLoadingExport(false);
+    }
+  };
+
   // fungsi logout
   const handleLogout = () => {
     localStorage.removeItem('token');
@@ -548,11 +636,30 @@ function Dashboard() {
         )}
       </div>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '30px', marginBottom: '15px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginTop: '30px', marginBottom: '15px' }}>
         <h3 style={{ margin: 0, color: 'var(--text-heading)' }}>Koleksi Buku Saya</h3>
-        <span style={{ color: 'var(--text-muted)', fontSize: '0.9em', fontWeight: 'bold' }}>
-          Total: {bukuTampil.length} Buku
-        </span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <span style={{ color: 'var(--text-muted)', fontSize: '0.9em', fontWeight: 'bold' }}>
+            Total: {bukuTampil.length} Buku
+          </span>
+          <button
+            type="button"
+            className="btn-theme"
+            onClick={handleExportCsv}
+            disabled={loadingExport || totalBukuTersimpan === 0}
+            title={totalBukuTersimpan === 0 ? 'Belum ada buku untuk diekspor' : 'Unduh seluruh koleksi buku sebagai file CSV'}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              opacity: loadingExport || totalBukuTersimpan === 0 ? 0.6 : 1,
+              cursor: loadingExport || totalBukuTersimpan === 0 ? 'not-allowed' : 'pointer',
+            }}
+          >
+            <Download size={16} />
+            {loadingExport ? 'Mengekspor...' : 'Export CSV'}
+          </button>
+        </div>
       </div>
 
       <div className="filter-container">
