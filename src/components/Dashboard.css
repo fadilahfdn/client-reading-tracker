@@ -552,7 +552,6 @@
 }
 
 .start-card.success .stat-value { color: #10b981;}
-.stat-card.purple .stat-value { color: #8b5cf6}
 
 .stat-label {
   color: var(--text-muted);
@@ -748,4 +747,227 @@
   background-color: #dc2626;
   transform: translateY(-1px);
   box-shadow: 0 4px 6px rgba(239, 68, 68, 0.2);
+}
+
+.insights-panel {
+  background: var(--bg-section);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 20px;
+  margin-bottom: 30px;
+}
+
+.insights-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.insights-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-heading);
+}
+
+.insights-title-group h3 {
+  margin: 0;
+  font-size: 1.05em;
+}
+
+.year-switcher {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.year-btn {
+  padding: 4px 10px;
+  font-size: 1em;
+  line-height: 1.2;
+}
+
+.year-label {
+  min-width: 48px;
+  text-align: center;
+  font-weight: 700;
+  color: var(--text-heading);
+}
+
+.stats-error-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  background: rgba(239, 68, 68, 0.08);
+  color: var(--text-heading);
+  font-size: 0.88em;
+}
+
+.goal-card-body {
+  padding-bottom: 18px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.goal-summary-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.goal-summary-row > div {
+  flex: 1;
+  min-width: 220px;
+}
+
+.goal-main-text {
+  color: var(--text-heading);
+  font-size: 0.95em;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.goal-status-badge {
+  font-size: 0.78em;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.14);
+  color: #3b82f6;
+}
+
+.goal-status-badge.reached {
+  background: rgba(16, 185, 129, 0.16);
+  color: #10b981;
+}
+
+.goal-progress-track {
+  margin-bottom: 6px;
+}
+
+.goal-meta-text,
+.goal-empty-text {
+  font-size: 0.85em;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+.goal-edit-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.goal-input {
+  width: 140px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--text-heading);
+  font-size: 0.95em;
+}
+
+.monthly-chart-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.monthly-chart-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.88em;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.monthly-loading-text {
+  font-size: 0.8em;
+  color: var(--text-muted);
+}
+
+.monthly-chart {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 8px;
+  align-items: end;
+}
+
+.monthly-bar-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.monthly-bar-count {
+  min-height: 16px;
+  font-size: 0.72em;
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.monthly-bar-track {
+  width: 100%;
+  max-width: 34px;
+  height: 104px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.monthly-bar-fill {
+  width: 100%;
+  border-radius: 6px 6px 2px 2px;
+  background: var(--border-color);
+  opacity: 0.45;
+  transition: height 0.25s ease;
+}
+
+.monthly-bar-fill.has-value {
+  background: #3b82f6;
+  opacity: 0.85;
+}
+
+.monthly-bar-fill.current.has-value {
+  background: #10b981;
+  opacity: 1;
+}
+
+.monthly-bar-label {
+  font-size: 0.72em;
+  color: var(--text-muted);
+}
+
+.monthly-bar-label.current {
+  font-weight: 700;
+  color: var(--text-heading);
+}
+
+@media (max-width: 600px) {
+  .monthly-chart {
+    gap: 4px;
+  }
+
+  .monthly-bar-label {
+    font-size: 0.62em;
+  }
 }

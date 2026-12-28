@@ -3,7 +3,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 const API_URL = import.meta.env.VITE_API_URL || "https://reading-tracker-api-8jpa.onrender.com";
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
-import { Trash2, Sun, Moon, LogOut, CheckCircle, BookOpen, Star, AlertTriangle, Download } from 'lucide-react';
+import { Trash2, Sun, Moon, LogOut, CheckCircle, BookOpen, Star, AlertTriangle, Download, Target, BarChart3 } from 'lucide-react';
 import './Dashboard.css';
 
 const getFilenameFromContentDisposition = (headerValue, fallback = 'reading-tracker-books.csv') => {
@@ -36,6 +36,9 @@ const getFilenameFromContentDisposition = (headerValue, fallback = 'reading-trac
   return cleanName || fallback;
 };
 
+const CURRENT_YEAR = new Date().getUTCFullYear();
+const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
 function Dashboard() {
   const [bukuList, setBukuList] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -44,6 +47,16 @@ function Dashboard() {
   const [hasilPencarian, setHasilPencarian] = useState([]);
   const [loadingCari, setLoadingCari] = useState(false);
   const [loadingExport, setLoadingExport] = useState(false);
+
+  const [selectedYear, setSelectedYear] = useState(CURRENT_YEAR);
+  const [stats, setStats] = useState(null);
+  const [loadingStats, setLoadingStats] = useState(true);
+  const [statsError, setStatsError] = useState(false);
+
+  const [profile, setProfile] = useState(null);
+  const [isEditingGoal, setIsEditingGoal] = useState(false);
+  const [goalDraft, setGoalDraft] = useState('');
+  const [savingGoal, setSavingGoal] = useState(false);
 
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [bookToDelete, setBookToDelete] = useState(null);
@@ -64,6 +77,7 @@ function Dashboard() {
 
   const navigate = useNavigate();
   const toastTimerRef = useRef(null);
+  const statsReqIdRef = useRef(0);
   const skipBlurBookIdRef = useRef(null);
 
   const showToast = useCallback((message, type = 'info') => {
@@ -95,6 +109,37 @@ function Dashboard() {
     }
   }, [isDarkMode]);
 
+  const fetchStats = useCallback(async (year) => {
+    const token = localStorage.getItem('token');
+    if (!token) return;
+
+    const reqId = ++statsReqIdRef.current;
+    setLoadingStats(true);
+    setStatsError(false);
+
+    try {
+      const response = await axios.get(`${API_URL}/books/stats`, {
+        params: { year },
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      if (reqId !== statsReqIdRef.current) return;
+      setStats(response.data);
+    } catch (error) {
+      if (reqId !== statsReqIdRef.current) return;
+      if (error.response?.status === 401) {
+        localStorage.removeItem('token');
+        navigate('/login');
+        return;
+      }
+      setStatsError(true);
+    } finally {
+      if (reqId === statsReqIdRef.current) {
+        setLoadingStats(false);
+      }
+    }
+  }, [navigate]);
+
   useEffect(() => {
     // Mengambil token dari Local Storage
     const token = localStorage.getItem('token');
@@ -124,8 +169,29 @@ function Dashboard() {
       }
     };
 
+    const fetchProfile = async () => {
+      try {
+        const response = await axios.get(`${API_URL}/auth/me`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (response.data?.user) {
+          setProfile(response.data.user);
+        }
+      } catch (error) {
+        if (error.response?.status === 401) {
+          localStorage.removeItem('token');
+          navigate('/login');
+        }
+      }
+    };
+
     fetchBuku();
+    fetchProfile();
   }, [navigate, showToast]);
+
+  useEffect(() => {
+    fetchStats(selectedYear);
+  }, [selectedYear, fetchStats]);
 
   const clearPageDraft = (bookId) => {
     setPageDrafts((prev) => {
@@ -213,6 +279,7 @@ function Dashboard() {
         headers: { Authorization: `Bearer ${token}` }
       });
       setBukuList((prev) => [...prev, response.data]);
+      fetchStats(selectedYear);
       setHasilPencarian([]);
       setQueryPencarian('');
       setModalConfig({ isOpen: false, bukuPilihan: null, inputHal: '300', startHal: '0' });
@@ -244,6 +311,7 @@ function Dashboard() {
         headers: { Authorization: `Bearer ${token}` }
       });
       setBukuList((prev) => prev.filter((b) => b.id !== bookToDelete));
+      fetchStats(selectedYear);
       clearPageDraft(bookToDelete);
       showToast("Buku berhasil dihapus", "success");
     } catch (error) {
@@ -295,6 +363,7 @@ function Dashboard() {
       setBukuList((prev) =>
         prev.map((item) => (item.id === buku.id ? updatedBook : item))
       );
+      fetchStats(selectedYear);
 
       if (updatedBook.status === 'completed' && buku.status !== 'completed') {
         showToast(response.data.message, "success");
@@ -353,6 +422,9 @@ function Dashboard() {
           };
         })
       );
+      if (Object.prototype.hasOwnProperty.call(payload, 'rating')) {
+        fetchStats(selectedYear);
+      }
 
       showToast(response.data.message || "Ulasan berhasil disimpan!", "success");
     } catch (error) {
@@ -417,6 +489,95 @@ function Dashboard() {
     }
   };
 
+  const currentGoalTarget =
+    profile !== null ? profile.yearlyGoal : (stats?.yearlyGoal?.target ?? null);
+
+  const handleOpenEditGoal = () => {
+    setGoalDraft(currentGoalTarget !== null ? String(currentGoalTarget) : '');
+    setIsEditingGoal(true);
+  };
+
+  const handleSaveGoal = async (e) => {
+    e.preventDefault();
+    if (savingGoal) return;
+
+    const trimmed = goalDraft.trim();
+    if (!/^\d+$/.test(trimmed)) {
+      showToast('Target baca harus berupa bilangan bulat antara 1 sampai 1000.', 'error');
+      return;
+    }
+
+    const parsedGoal = Number(trimmed);
+    if (parsedGoal < 1 || parsedGoal > 1000) {
+      showToast('Target baca tahunan harus berada di antara 1 dan 1000 buku.', 'error');
+      return;
+    }
+
+    const token = localStorage.getItem('token');
+    if (!token) {
+      navigate('/login');
+      return;
+    }
+
+    setSavingGoal(true);
+    try {
+      const response = await axios.patch(
+        `${API_URL}/auth/me`,
+        { yearlyGoal: parsedGoal },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      if (response.data?.user) {
+        setProfile(response.data.user);
+      }
+      setIsEditingGoal(false);
+      await fetchStats(selectedYear);
+      showToast(response.data?.message || 'Target baca berhasil disimpan!', 'success');
+    } catch (error) {
+      if (error.response?.status === 401) {
+        localStorage.removeItem('token');
+        navigate('/login');
+        return;
+      }
+      showToast(error.response?.data?.message || 'Gagal menyimpan target baca.', 'error');
+    } finally {
+      setSavingGoal(false);
+    }
+  };
+
+  const handleClearGoal = async () => {
+    if (savingGoal) return;
+    const token = localStorage.getItem('token');
+    if (!token) {
+      navigate('/login');
+      return;
+    }
+
+    setSavingGoal(true);
+    try {
+      const response = await axios.patch(
+        `${API_URL}/auth/me`,
+        { yearlyGoal: null },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      if (response.data?.user) {
+        setProfile(response.data.user);
+      }
+      setIsEditingGoal(false);
+      setGoalDraft('');
+      await fetchStats(selectedYear);
+      showToast('Target baca tahunan dihapus.', 'info');
+    } catch (error) {
+      if (error.response?.status === 401) {
+        localStorage.removeItem('token');
+        navigate('/login');
+        return;
+      }
+      showToast(error.response?.data?.message || 'Gagal menghapus target baca.', 'error');
+    } finally {
+      setSavingGoal(false);
+    }
+  };
+
   // fungsi logout
   const handleLogout = () => {
     localStorage.removeItem('token');
@@ -440,10 +601,40 @@ function Dashboard() {
     });
   };
 
-  // Kalkulasi statistik
+  // Hitungan lokal sebagai fallback sementara jika /books/stats gagal dimuat
   const totalBukuTersimpan = bukuList.length;
   const totalBukuTamat = bukuList.filter((buku) => buku.status === 'completed').length;
   const totalHalamanDibaca = bukuList.reduce((akumulator, buku) => akumulator + (buku.currentPage || 0), 0);
+
+  const totalBukuDisplay = stats?.summary?.totalBooks ?? totalBukuTersimpan;
+  const totalTamatDisplay = stats?.summary?.completedBooks ?? totalBukuTamat;
+  const totalHalamanDisplay = stats?.summary?.totalPagesRead ?? totalHalamanDibaca;
+  const avgRatingDisplay =
+    stats?.summary?.averageRating !== null && stats?.summary?.averageRating !== undefined
+      ? `${stats.summary.averageRating.toFixed(1)} / 5`
+      : '—';
+  const ratedBooksCount = stats?.summary?.ratedBooksCount ?? 0;
+
+  const goalCompleted = stats?.yearlyGoal?.completed ?? 0;
+  const goalRemaining =
+    currentGoalTarget !== null
+      ? (stats?.yearlyGoal?.remaining ?? Math.max(0, currentGoalTarget - goalCompleted))
+      : null;
+  const goalPercent =
+    currentGoalTarget !== null
+      ? (stats?.yearlyGoal?.progressPercent ?? Math.min(100, Math.round((goalCompleted / currentGoalTarget) * 100)))
+      : 0;
+  const isGoalReached =
+    currentGoalTarget !== null
+      ? (stats?.yearlyGoal?.isReached ?? goalCompleted >= currentGoalTarget)
+      : false;
+
+  const monthlyData =
+    Array.isArray(stats?.monthly) && stats.monthly.length === 12
+      ? stats.monthly
+      : MONTH_LABELS.map((_, idx) => ({ month: idx + 1, completed: 0 }));
+  const maxMonthly = Math.max(1, ...monthlyData.map((m) => m.completed));
+  const currentMonthUtc = new Date().getUTCMonth() + 1;
 
   // Mengambil bukuList, lalu menyaringnya berdasarkan Tab yang sedang diklik
   const bukuTampil = bukuList.filter((buku) => {
@@ -580,21 +771,183 @@ function Dashboard() {
         </div>
       </div>
 
-      {/* KERANGKA WIDGET STATISTIK */}
+      {/* === WIDGET STATISTIK SERVER === */}
       <div className="stats-container">
         <div className="stat-card">
-          <span className="stat-value">{totalBukuTersimpan}</span>
+          <span className="stat-value">{totalBukuDisplay}</span>
           <span className="stat-label">Total Buku</span>
         </div>
         <div className="stat-card success">
-          <span className="stat-value">{totalBukuTamat}</span>
+          <span className="stat-value">{totalTamatDisplay}</span>
           <span className="stat-label">Buku Tamat</span>
         </div>
         <div className="stat-card purple">
-          <span className="stat-value">{totalHalamanDibaca}</span>
+          <span className="stat-value">{totalHalamanDisplay}</span>
           <span className="stat-label">Halaman Dibaca</span>
         </div>
+        <div className="stat-card rating"
+          title={
+            ratedBooksCount > 0
+              ? `Dihitung dari ${ratedBooksCount} buku yang sudah diberi rating`
+              : 'Belum ada buku yang diberi rating'
+          }
+        >
+          <span className="stat-value">{avgRatingDisplay}</span>
+          <span className="stat-label">
+            Rata-rata Rating
+          </span>
+        </div>
       </div>
+
+      {/* === PANEL TARGET TAHUNAN & GRAFIK BULANAN === */}
+      <section className="insights-panel">
+        <div className="insights-header">
+          <div className="insights-title-group">
+            <Target size={18} />
+            <h3>Target &amp; Statistik Tahunan ({selectedYear})</h3>
+          </div>
+
+          <div className="year-switcher">
+            <button
+              type="button"
+              className="btn-theme year-btn"
+              onClick={() => setSelectedYear((y) => Math.max(2000, y - 1))}
+              disabled={selectedYear <= 2000 || loadingStats}
+              aria-label="Tahun sebelumnya"
+            >
+              ‹
+            </button>
+            <span className="year-label">{selectedYear}</span>
+            <button
+              type="button"
+              className="btn-theme year-btn"
+              onClick={() => setSelectedYear((y) => Math.min(2100, y + 1))}
+              disabled={selectedYear >= 2100 || loadingStats}
+              aria-label="Tahun berikutnya"
+            >
+              ›
+            </button>
+          </div>
+        </div>
+
+        {statsError && (
+          <div className="stats-error-banner">
+            <span>Statistik server sementara tidak dapat dimuat — menampilkan hitung lokal.</span>
+            <button type="button" className="btn-theme" onClick={() => fetchStats(selectedYear)}>
+              Coba Lagi
+            </button>
+          </div>
+        )}
+
+        <div className="goal-card-body">
+          {!isEditingGoal ? (
+            <div className="goal-summary-row">
+              <div>
+                {currentGoalTarget !== null ? (
+                  <>
+                    <div className="goal-main-text">
+                      <strong>{goalCompleted}</strong> dari <strong>{currentGoalTarget}</strong> buku selesai pada {selectedYear}
+                      <span className={`goal-status-badge ${isGoalReached ? 'reached' : ''}`}>
+                        {isGoalReached ? 'Target Tercapai!' : `Sisa ${goalRemaining} buku`}
+                      </span>
+                    </div>
+                    <div className="progress-container goal-progress-track">
+                      <div
+                        className={`progress-fill ${isGoalReached ? 'done' : ''}`}
+                        style={{ width: `${goalPercent}%` }}
+                      ></div>
+                    </div>
+                    <div className="goal-meta-text">{goalPercent}% tercapai</div>
+                  </>
+                ) : (
+                  <p className="goal-empty-text">
+                    Belum ada target baca tahunan. Kamu sudah menyelesaikan <strong>{goalCompleted}</strong> buku di tahun {selectedYear}.
+                  </p>
+                )}
+              </div>
+
+              <button type="button" className="btn-theme" onClick={handleOpenEditGoal}>
+                {currentGoalTarget !== null ? 'Ubah Target' : 'Atur Target'}
+              </button>
+            </div>
+          ) : (
+            <form className="goal-edit-form" onSubmit={handleSaveGoal}>
+              <input
+                type="number"
+                className="goal-input"
+                min="1"
+                max="1000"
+                step="1"
+                placeholder="Contoh: 24"
+                value={goalDraft}
+                onChange={(e) => setGoalDraft(e.target.value)}
+                disabled={savingGoal}
+                autoFocus
+              />
+              <button type="submit" className="btn-confirm" disabled={savingGoal}>
+                {savingGoal ? 'Menyimpan...' : 'Simpan'}
+              </button>
+              {currentGoalTarget !== null && (
+                <button
+                  type="button"
+                  className="btn-theme"
+                  onClick={handleClearGoal}
+                  disabled={savingGoal}
+                >
+                  Hapus Target
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn-cancel"
+                onClick={() => setIsEditingGoal(false)}
+                disabled={savingGoal}
+              >
+                Batal
+              </button>
+            </form>
+          )}
+        </div>
+
+        <div className="monthly-chart-section">
+          <div className="monthly-chart-header">
+            <span className="monthly-chart-title">
+              <BarChart3 size={15} /> Buku Tamat per Bulan (UTC)
+            </span>
+            {loadingStats && <span className="monthly-loading-text">Memperbarui...</span>}
+          </div>
+
+          <div className="monthly-chart" role="img" aria-label={`Grafik buku tamat bulanan tahun ${selectedYear}`}>
+            {monthlyData.map((item, idx) => {
+              const label = MONTH_LABELS[idx];
+              const isCurrentMonth = selectedYear === CURRENT_YEAR && item.month === currentMonthUtc;
+              const barHeight =
+                item.completed > 0 ? Math.max(10, Math.round((item.completed / maxMonthly) * 100)) : 4;
+
+              return (
+                <div
+                  key={item.month}
+                  className="monthly-bar-col"
+                  title={`${label} ${selectedYear}: ${item.completed} buku tamat`}
+                >
+                  <span className="monthly-bar-count">
+                    {item.completed > 0 ? item.completed : ''}
+                  </span>
+                  <div className="monthly-bar-track">
+                    <div
+                      className={`monthly-bar-fill ${item.completed > 0 ? 'has-value' : ''} ${isCurrentMonth ? 'current' : ''}`}
+                      style={{ height: `${barHeight}%` }}
+                    ></div>
+                  </div>
+                  <span className={`monthly-bar-label ${isCurrentMonth ? 'current' : ''}`}>
+                    {label}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
 
       {/* KERANGKA Kolom Pencarian */}
       <div className="search-section">
@@ -646,14 +999,14 @@ function Dashboard() {
             type="button"
             className="btn-theme"
             onClick={handleExportCsv}
-            disabled={loadingExport || totalBukuTersimpan === 0}
-            title={totalBukuTersimpan === 0 ? 'Belum ada buku untuk diekspor' : 'Unduh seluruh koleksi buku sebagai file CSV'}
+            disabled={loadingExport || totalBukuDisplay === 0}
+            title={totalBukuDisplay === 0 ? 'Belum ada buku untuk diekspor' : 'Unduh seluruh koleksi buku sebagai file CSV'}
             style={{
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
-              opacity: loadingExport || totalBukuTersimpan === 0 ? 0.6 : 1,
-              cursor: loadingExport || totalBukuTersimpan === 0 ? 'not-allowed' : 'pointer',
+              opacity: loadingExport || totalBukuDisplay === 0 ? 0.6 : 1,
+              cursor: loadingExport || totalBukuDisplay === 0 ? 'not-allowed' : 'pointer',
             }}
           >
             <Download size={16} />
