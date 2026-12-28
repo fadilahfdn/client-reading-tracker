@@ -3,7 +3,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 const API_URL = import.meta.env.VITE_API_URL || "https://reading-tracker-api-8jpa.onrender.com";
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
-import { Trash2, Sun, Moon, LogOut, CheckCircle, BookOpen, Star, AlertTriangle, Download, Target, BarChart3 } from 'lucide-react';
+import { Trash2, Sun, Moon, LogOut, CheckCircle, BookOpen, Star, AlertTriangle, Download, Target, BarChart3, Search, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import './Dashboard.css';
 
 const getFilenameFromContentDisposition = (headerValue, fallback = 'reading-tracker-books.csv') => {
@@ -39,6 +39,32 @@ const getFilenameFromContentDisposition = (headerValue, fallback = 'reading-trac
 const CURRENT_YEAR = new Date().getUTCFullYear();
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
+const DEFAULT_LIMIT = 20;
+const LIMIT_OPTIONS = [6, 12, 20, 50];
+
+const parseBooleanHeader = (value, fallback = false) => {
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'string') return value.trim().toLowerCase() === 'true';
+  return fallback;
+};
+
+const parseIntHeader = (value, fallback) => {
+  const parsed = Number.parseInt(value, 10);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+};
+
+const parsePaginationHeaders = (headers = {}, fallbackPage = 1, fallbackLimit = DEFAULT_LIMIT, itemCount = 0) => {
+  const totalCount = parseIntHeader(headers['x-total-count'], itemCount);
+  const limit = Math.max(1, parseIntHeader(headers['x-limit'], fallbackLimit));
+  const page = Math.max(1, parseIntHeader(headers['x-page'], fallbackPage));
+  const computedTotalPages = totalCount > 0 ? Math.ceil(totalCount / limit) : 0;
+  const totalPages = parseIntHeader(headers['x-total-pages'], computedTotalPages);
+  const hasPrevPage = parseBooleanHeader(headers['x-has-prev-page'], page > 1 && totalPages > 0);
+  const hasNextPage = parseBooleanHeader(headers['x-has-next-page'], totalPages > 0 && page < totalPages);
+
+  return { totalCount, page, limit, totalPages, hasPrevPage, hasNextPage };
+};
+
 function Dashboard() {
   const [bukuList, setBukuList] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -72,6 +98,23 @@ function Dashboard() {
   const [filterStatus, setFilterStatus] = useState('all'); // Pilihan: 'all', 'unread', 'reading', 'completed'
   const [pageDrafts, setPageDrafts] = useState({});
 
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(DEFAULT_LIMIT);
+  const [collectionQuery, setCollectionQuery] = useState('');
+  const [appliedQuery, setAppliedQuery] = useState('');
+  const [sortBy, setSortBy] = useState('id');
+  const [order, setOrder] = useState('desc');
+  const [loadingBooks, setLoadingBooks] = useState(false);
+  const [booksError, setBooksError] = useState(false);
+  const [pagination, setPagination] = useState({
+    totalCount: 0,
+    page: 1,
+    limit: DEFAULT_LIMIT,
+    totalPages: 0,
+    hasPrevPage: false,
+    hasNextPage: false,
+  });
+
   const [isDarkMode, setIsDarkMode] = useState(() => {
     return localStorage.getItem('theme') === 'dark';
   });
@@ -79,6 +122,7 @@ function Dashboard() {
   const navigate = useNavigate();
   const toastTimerRef = useRef(null);
   const statsReqIdRef = useRef(0);
+  const booksReqIdRef = useRef(0);
   const skipBlurBookIdRef = useRef(null);
 
   const showToast = useCallback((message, type = 'info') => {
@@ -141,6 +185,133 @@ function Dashboard() {
     }
   }, [navigate]);
 
+  const fetchBooks = useCallback(
+    async (override = {}) => {
+      const token = localStorage.getItem('token');
+      if (!token) {
+        navigate('/login');
+        return;
+      }
+
+      const targetPage = override.page ?? page;
+      const targetLimit = override.limit ?? limit;
+      const targetStatus = override.status ?? filterStatus;
+      const targetQuery = override.q ?? appliedQuery;
+      const targetSortBy = override.sortBy ?? sortBy;
+      const targetOrder = override.order ?? order;
+
+      const params = {
+        page: targetPage,
+        limit: targetLimit,
+        sortBy: targetSortBy,
+        order: targetOrder,
+      };
+      if (targetStatus !== 'all') params.status = targetStatus;
+      if (targetQuery) params.q = targetQuery;
+
+      const reqId = ++booksReqIdRef.current;
+      setLoadingBooks(true);
+      setBooksError(false);
+
+      try {
+        const response = await axios.get(`${API_URL}/books`, {
+          params,
+          headers: { Authorization: `Bearer ${token}` },
+        });
+
+        if (reqId !== booksReqIdRef.current) return;
+
+        const items = Array.isArray(response.data) ? response.data : [];
+        const meta = parsePaginationHeaders(
+          response.headers,
+          targetPage,
+          targetLimit,
+          items.length
+        );
+
+        setBukuList(items);
+        setPagination(meta);
+      } catch (error) {
+        if (reqId !== booksReqIdRef.current) return;
+        if (error.response?.status === 401) {
+          localStorage.removeItem('token');
+          navigate('/login');
+          return;
+        }
+        setBooksError(true);
+        showToast(error.response?.data?.message || 'Gagal mengambil daftar buku.', 'error');
+      } finally {
+        if (reqId === booksReqIdRef.current) {
+          setLoadingBooks(false);
+          setLoading(false);
+        }
+      }
+    },
+    [page, limit, filterStatus, appliedQuery, sortBy, order, navigate, showToast]
+  );
+
+  // Debounce 400ms agar tidak menembak API setiap kali tombol keyboard ditekan
+  useEffect(() => {
+    const trimmed = collectionQuery.trim();
+    if (trimmed === appliedQuery) return;
+
+    const timer = setTimeout(() => {
+      setAppliedQuery(trimmed);
+      setPage(1);
+    }, 400);
+
+    return () => clearTimeout(timer);
+  }, [collectionQuery, appliedQuery]);
+
+  useEffect(() => {
+    fetchBooks();
+  }, [fetchBooks]);
+
+  const handleFilterChange = (nextStatus) => {
+    if (nextStatus === filterStatus) return;
+    setFilterStatus(nextStatus);
+    setPage(1);
+  };
+
+  const handleSortByChange = (e) => {
+    setSortBy(e.target.value);
+    setPage(1);
+  };
+
+  const handleToggleOrder = () => {
+    setOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    setPage(1);
+  };
+
+  const handleLimitChange = (e) => {
+    const nextLimit = Number(e.target.value);
+    setLimit(nextLimit);
+    setPage(1);
+  };
+
+  const handleSubmitCollectionSearch = (e) => {
+    e.preventDefault();
+    const trimmed = collectionQuery.trim();
+    if (trimmed === appliedQuery) return;
+    setAppliedQuery(trimmed);
+    setPage(1);
+  };
+
+  const handleClearCollectionSearch = () => {
+    setCollectionQuery('');
+    if (appliedQuery !== '') {
+      setAppliedQuery('');
+      setPage(1);
+    }
+  };
+
+  const handleResetCollectionFilters = () => {
+    setFilterStatus('all');
+    setCollectionQuery('');
+    setAppliedQuery('');
+    setPage(1);
+  };
+
   useEffect(() => {
     // Mengambil token dari Local Storage
     const token = localStorage.getItem('token');
@@ -148,27 +319,6 @@ function Dashboard() {
       navigate('/login');
       return;
     }
-
-    // Fungsi untuk mengambil data buku pengguna dari backend
-    const fetchBuku = async () => {
-      try {
-        const response = await axios.get(`${API_URL}/books`, {
-          headers: {
-            Authorization: `Bearer ${token}`
-          }
-        });
-        setBukuList(Array.isArray(response.data) ? response.data : []);
-      } catch (error) {
-        if (error.response && error.response.status === 401) {
-          localStorage.removeItem('token');
-          navigate('/login');
-        } else {
-          showToast(error.response?.data?.message || "Gagal mengambil daftar buku.", "error");
-        }
-      } finally {
-        setLoading(false);
-      }
-    };
 
     const fetchProfile = async () => {
       try {
@@ -186,9 +336,8 @@ function Dashboard() {
       }
     };
 
-    fetchBuku();
     fetchProfile();
-  }, [navigate, showToast]);
+  }, [navigate]);
 
   useEffect(() => {
     fetchStats(selectedYear);
@@ -221,7 +370,6 @@ function Dashboard() {
         headers: { Authorization: `Bearer ${token}` }
       });
 
-      setHasilPencarian(response.data.results || []);
       const results = Array.isArray(response.data?.results) ? response.data.results : [];
       setHasilPencarian(results);
       setLastSearchQuery(trimmedQuery);
@@ -280,11 +428,9 @@ function Dashboard() {
     };
 
     try {
-      const response = await axios.post(`${API_URL}/books`, dataBukuBaru, {
+      await axios.post(`${API_URL}/books`, dataBukuBaru, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      setBukuList((prev) => [...prev, response.data]);
-      fetchStats(selectedYear);
       setHasilPencarian([]);
       setQueryPencarian('');
       setLastSearchQuery('');
@@ -293,7 +439,11 @@ function Dashboard() {
       // Jika tab saat ini bukan "Semua" atau "Belum Dibaca", pindahkan otomatis
       if (filterStatus !== 'all' && filterStatus !== 'unread') {
         setFilterStatus('unread');
+        setPage(1);
+      } else {
+        fetchBooks();
       }
+      fetchStats(selectedYear);
 
       showToast(`Buku "${bukuPilihan.title}" berhasil ditambahkan!`, "success");
     } catch (error) {
@@ -316,7 +466,11 @@ function Dashboard() {
       await axios.delete(`${API_URL}/books/${bookToDelete}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      setBukuList((prev) => prev.filter((b) => b.id !== bookToDelete));
+      if (bukuList.length === 1 && page > 1) {
+        setPage((prev) => Math.max(1, prev - 1));
+      } else {
+        fetchBooks();
+      }
       fetchStats(selectedYear);
       clearPageDraft(bookToDelete);
       showToast("Buku berhasil dihapus", "success");
@@ -366,9 +520,13 @@ function Dashboard() {
 
       const updatedBook = response.data.book;
 
-      setBukuList((prev) =>
-        prev.map((item) => (item.id === buku.id ? updatedBook : item))
-      );
+      const leftCurrentFilter =
+        filterStatus !== 'all' && updatedBook.status !== filterStatus;
+      if (leftCurrentFilter && bukuList.length === 1 && page > 1) {
+        setPage((prev) => Math.max(1, prev - 1));
+      } else {
+        fetchBooks();
+      }
       fetchStats(selectedYear);
 
       if (updatedBook.status === 'completed' && buku.status !== 'completed') {
@@ -418,17 +576,22 @@ function Dashboard() {
       );
 
       const updatedBook = response.data.book;
-      setBukuList((prev) =>
-        prev.map((item) => {
-          if (item.id !== id) return item;
-          return {
-            ...item,
-            ...(Object.prototype.hasOwnProperty.call(payload, 'rating') ? { rating: updatedBook.rating } : {}),
-            ...(Object.prototype.hasOwnProperty.call(payload, 'review') ? { review: updatedBook.review } : {}),
-          };
-        })
-      );
-      if (Object.prototype.hasOwnProperty.call(payload, 'rating')) {
+      const hasRating = Object.prototype.hasOwnProperty.call(payload, 'rating');
+      if (hasRating && sortBy === 'rating') {
+        fetchBooks();
+      } else {
+        setBukuList((prev) =>
+          prev.map((item) => {
+            if (item.id !== id) return item;
+            return {
+              ...item,
+              ...(hasRating ? { rating: updatedBook.rating } : {}),
+              ...(Object.prototype.hasOwnProperty.call(payload, 'review') ? { review: updatedBook.review } : {}),
+            };
+          })
+        );
+      }
+      if (hasRating) {
         fetchStats(selectedYear);
       }
 
@@ -608,7 +771,7 @@ function Dashboard() {
   };
 
   // Hitungan lokal sebagai fallback sementara jika /books/stats gagal dimuat
-  const totalBukuTersimpan = bukuList.length;
+  const totalBukuTersimpan = pagination.totalCount || bukuList.length;
   const totalBukuTamat = bukuList.filter((buku) => buku.status === 'completed').length;
   const totalHalamanDibaca = bukuList.reduce((akumulator, buku) => akumulator + (buku.currentPage || 0), 0);
 
@@ -642,11 +805,15 @@ function Dashboard() {
   const maxMonthly = Math.max(1, ...monthlyData.map((m) => m.completed));
   const currentMonthUtc = new Date().getUTCMonth() + 1;
 
-  // Mengambil bukuList, lalu menyaringnya berdasarkan Tab yang sedang diklik
-  const bukuTampil = bukuList.filter((buku) => {
-    if (filterStatus === 'all') return true;
-    return buku.status === filterStatus;
-  });
+  // Data sudah disaring, diurutkan, dan dipotong per halaman oleh server
+  const bukuTampil = bukuList;
+  const isFilteringCollection = filterStatus !== 'all' || appliedQuery !== '';
+  const startItem =
+    pagination.totalCount === 0 || bukuList.length === 0
+      ? 0
+      : (pagination.page - 1) * pagination.limit + 1;
+  const endItem = startItem === 0 ? 0 : startItem + bukuList.length - 1;
+  const displayTotalPages = Math.max(1, pagination.totalPages);
 
   const modalEndNum = Number(modalConfig.inputHal);
 
@@ -791,7 +958,8 @@ function Dashboard() {
           <span className="stat-value">{totalHalamanDisplay}</span>
           <span className="stat-label">Halaman Dibaca</span>
         </div>
-        <div className="stat-card rating"
+        <div
+          className="stat-card rating"
           title={
             ratedBooksCount > 0
               ? `Dihitung dari ${ratedBooksCount} buku yang sudah diberi rating`
@@ -810,7 +978,7 @@ function Dashboard() {
         <div className="insights-header">
           <div className="insights-title-group">
             <Target size={18} />
-            <h3>Target &amp; Statistik Tahunan ({selectedYear})</h3>
+            <h3>Target & Statistik Tahunan ({selectedYear})</h3>
           </div>
 
           <div className="year-switcher">
@@ -1013,9 +1181,11 @@ function Dashboard() {
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginTop: '30px', marginBottom: '15px' }}>
         <h3 style={{ margin: 0, color: 'var(--text-heading)' }}>Koleksi Buku Saya</h3>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
           <span style={{ color: 'var(--text-muted)', fontSize: '0.9em', fontWeight: 'bold' }}>
-            Total: {bukuTampil.length} Buku
+            {pagination.totalCount > 0
+              ? `Menampilkan ${startItem}–${endItem} dari ${pagination.totalCount} buku`
+              : 'Total: 0 Buku'}
           </span>
           <button
             type="button"
@@ -1037,29 +1207,119 @@ function Dashboard() {
         </div>
       </div>
 
+      {/* === TAB STATUS (FILTER SERVER) === */}
       <div className="filter-container">
-        <button className={`tab-btn ${filterStatus === 'all' ? 'active' : ''}`} onClick={() => setFilterStatus('all')}>
+        <button className={`tab-btn ${filterStatus === 'all' ? 'active' : ''}`} onClick={() => handleFilterChange('all')}>
           Semua
         </button>
-        <button className={`tab-btn ${filterStatus === 'unread' ? 'active' : ''}`} onClick={() => setFilterStatus('unread')}>
+        <button className={`tab-btn ${filterStatus === 'unread' ? 'active' : ''}`} onClick={() => handleFilterChange('unread')}>
           Belum Dibaca
         </button>
-        <button className={`tab-btn ${filterStatus === 'reading' ? 'active' : ''}`} onClick={() => setFilterStatus('reading')}>
+        <button className={`tab-btn ${filterStatus === 'reading' ? 'active' : ''}`} onClick={() => handleFilterChange('reading')}>
           Sedang Dibaca
         </button>
-        <button className={`tab-btn ${filterStatus === 'completed' ? 'active' : ''}`} onClick={() => setFilterStatus('completed')}>
+        <button className={`tab-btn ${filterStatus === 'completed' ? 'active' : ''}`} onClick={() => handleFilterChange('completed')}>
           Selesai
         </button>
       </div>
 
-      {bukuTampil.length === 0 ? (
-        <p style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '40px', background: 'var(--bg-section)', borderRadius: '12px' }}>
-          {filterStatus === 'all'
-            ? "Belum ada buku di rak Anda. Mulai cari dan tambahkan buku pertama Anda!"
-            : `Tidak ada buku dengan status "${terjemahkanStatus(filterStatus)}" saat ini.`}
-        </p>
+      {/* === TOOLBAR PENCARIAN KOLEKSI, SORT, & LIMIT === */}
+      <div className="collection-toolbar">
+        <form className="collection-search-form" onSubmit={handleSubmitCollectionSearch}>
+          <Search size={16} className="collection-search-icon" />
+          <input
+            type="text"
+            className="collection-search-input"
+            placeholder="Filter judul atau penulis di koleksi..."
+            maxLength={200}
+            value={collectionQuery}
+            onChange={(e) => setCollectionQuery(e.target.value)}
+            aria-label="Filter judul atau penulis di koleksi"
+          />
+          {collectionQuery && (
+            <button
+              type="button"
+              className="collection-search-clear"
+              onClick={handleClearCollectionSearch}
+              aria-label="Hapus pencarian koleksi"
+            >
+              <X size={15} />
+            </button>
+          )}
+        </form>
+
+        <div className="collection-controls-group">
+          <select
+            className="collection-select"
+            value={sortBy}
+            onChange={handleSortByChange}
+            aria-label="Urutkan berdasarkan"
+          >
+            <option value="id">Terbaru Ditambah</option>
+            <option value="title">Judul</option>
+            <option value="author">Penulis</option>
+            <option value="currentPage">Halaman Saat Ini</option>
+            <option value="rating">Rating</option>
+            <option value="startedAt">Tanggal Mulai</option>
+            <option value="completedAt">Tanggal Selesai</option>
+          </select>
+
+          <button
+            type="button"
+            className="btn-theme collection-order-btn"
+            onClick={handleToggleOrder}
+            title="Ubah arah urutan"
+          >
+            {order === 'asc' ? 'Naik ↑' : 'Turun ↓'}
+          </button>
+
+          <select
+            className="collection-select"
+            value={limit}
+            onChange={handleLimitChange}
+            aria-label="Jumlah buku per halaman"
+          >
+            {LIMIT_OPTIONS.map((opt) => (
+              <option key={opt} value={opt}>
+                {opt} / hal
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {booksError && (
+        <div className="stats-error-banner">
+          <span>Gagal memuat daftar buku dari server.</span>
+          <button type="button" className="btn-theme" onClick={() => fetchBooks()}>
+            Coba Lagi
+          </button>
+        </div>
+      )}
+
+      {loadingBooks && (
+        <div className="collection-loading-text">Memperbarui daftar buku...</div>
+      )}
+
+      {bukuTampil.length === 0 && !loadingBooks ? (
+        <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '40px', background: 'var(--bg-section)', borderRadius: '12px' }}>
+          <p style={{ marginTop: 0, marginBottom: isFilteringCollection ? '14px' : 0 }}>
+            {appliedQuery && filterStatus !== 'all'
+              ? `Tidak ada buku "${terjemahkanStatus(filterStatus)}" yang cocok dengan pencarian "${appliedQuery}".`
+              : appliedQuery
+                ? `Tidak ada buku yang cocok dengan pencarian "${appliedQuery}".`
+                : filterStatus !== 'all'
+                  ? `Tidak ada buku dengan status "${terjemahkanStatus(filterStatus)}" saat ini.`
+                  : 'Belum ada buku di rak Anda. Mulai cari dan tambahkan buku pertama Anda!'}
+          </p>
+          {isFilteringCollection && (
+            <button type="button" className="btn-theme" onClick={handleResetCollectionFilters}>
+              Reset Filter
+            </button>
+          )}
+        </div>
       ) : (
-        <ul className="book-grid">
+        <ul className={`book-grid ${loadingBooks ? 'is-loading' : ''}`}>
           {bukuTampil.map((buku, index) => {
             const persentase = buku.endPage > 0 ? Math.round(((buku.currentPage || 0) / buku.endPage) * 100) : 0;
             const nilaiInputHalaman = pageDrafts[buku.id] ?? String(buku.currentPage ?? 0);
@@ -1182,6 +1442,36 @@ function Dashboard() {
           })}
         </ul>
       )}
+
+      {/* === KONTROL PAGINATION (6 HEADER X-*) === */}
+      {pagination.totalCount > 0 && (
+        <div className="pagination-bar">
+          <span className="pagination-info">
+            Halaman <strong>{pagination.page}</strong> dari <strong>{displayTotalPages}</strong>
+            {' · '}Total <strong>{pagination.totalCount}</strong> buku
+          </span>
+
+          <div className="pagination-actions">
+            <button
+              type="button"
+              className="btn-theme pagination-btn"
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              disabled={!pagination.hasPrevPage || loadingBooks}
+            >
+              <ChevronLeft size={16} /> Sebelumnya
+            </button>
+            <button
+              type="button"
+              className="btn-theme pagination-btn"
+              onClick={() => setPage((p) => p + 1)}
+              disabled={!pagination.hasNextPage || loadingBooks}
+            >
+              Berikutnya <ChevronRight size={16} />
+            </button>
+          </div>
+        </div>
+      )}
+
       {toast && (
         <div className="toast-container">
           <div className={`toast ${toast.type}`}>
