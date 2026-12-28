@@ -16,12 +16,12 @@
   padding: 15px 20px;
   border-radius: 12px;
   background: var(--glass-bg);
-  backdrop-filter: blur(12px);         
+  backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--border-color);
   box-shadow: 0 4px 10px var(--shadow-color);
   position: sticky;
-  top: 10px;                           
+  top: 10px;
   z-index: 100;
 }
 
@@ -56,7 +56,6 @@
   font-weight: bold;
   transition: background 0.2s;
 }
-
 .btn-logout:hover { background-color: #ffbbbb; }
 
 /* --- SEKSI PENCARIAN --- */
@@ -94,7 +93,6 @@
   cursor: pointer;
   font-weight: bold;
 }
-
 .btn-search:hover { background-color: #2563eb; }
 .btn-search:disabled { background-color: #93c5fd; cursor: not-allowed; }
 
@@ -127,6 +125,28 @@
 }
 .btn-add:hover { background-color: #059669; }
 
+/* Pencarian buku tidak ditemukan */
+.search-empty-state {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px dashed var(--border-color);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-muted);
+  font-size: 0.92em;
+}
+.search-empty-state strong {
+  display: block;
+  color: var(--text-heading);
+  margin-bottom: 2px;
+}
+.search-empty-state p {
+  margin: 0;
+  font-size: 0.9em;
+}
+
 /* --- GRID BUKU --- */
 .book-grid {
   display: grid;
@@ -134,6 +154,12 @@
   gap: 20px;
   list-style: none;
   padding: 0;
+}
+
+.book-grid.is-loading {
+  opacity: 0.6;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
 }
 
 .book-card {
@@ -144,7 +170,8 @@
   box-shadow: 0 4px 6px var(--shadow-color);
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-start;
+  gap: 6px;
   transition: transform 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
   opacity: 0;
   animation: fadeUp 0.5s ease-out forwards;
@@ -156,17 +183,76 @@
   border-color: rgba(59, 130, 246, 0.4);
 }
 
+.book-card-body {
+  display: flex;
+  gap: 15px;
+  margin-bottom: 15px;
+}
+
+.book-cover-img {
+  width: 65px;
+  height: 95px;
+  object-fit: cover;
+  border-radius: 6px;
+  box-shadow: 0 3px 6px var(--shadow-color);
+  flex-shrink: 0;
+}
+
+.book-cover-placeholder {
+  width: 65px;
+  height: 95px;
+  background-color: var(--bg-section);
+  border: 1px dashed var(--border-color);
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5em;
+  flex-shrink: 0;
+}
+
+.book-cover-clickable {
+  cursor: pointer;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+.book-cover-clickable:hover {
+  transform: translateY(-1px);
+  opacity: 0.92;
+}
+
+.book-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
 .book-header {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  margin-bottom: 15px;
+  gap: 8px;
 }
 
 .book-title {
   margin: 0 0 5px 0;
   font-size: 1.1em;
   color: var(--text-heading);
+}
+
+.book-title-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.book-title-btn:hover {
+  color: #3b82f6;
 }
 
 .book-author {
@@ -182,6 +268,7 @@
   cursor: pointer;
   font-size: 1.2em;
   padding: 0 5px;
+  flex-shrink: 0;
 }
 .btn-delete:hover { color: #b91c1c; }
 
@@ -224,31 +311,31 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: var(--bg-section);
-  padding: 10px;
-  border-radius: 8px;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: transparent;
+  padding: 6px 0;
+  margin-bottom: 8px;
+  border: none;
 }
 
 .page-input {
-  width: 65px;
+  width: 68px;
   padding: 6px 8px;
-  background: var(--input-bg);
-  background-color: rgba(130, 130, 130, 0.15);
-  color: var(--text-main);
-  border: 1px solid transparent;
-  border-radius: 6px;
+  background: transparent;
+  color: var(--text-heading);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
   text-align: center;
   font-size: 0.95em;
   font-weight: 500;
-  color: var(--text-main);
-  transition: all 0.2s;
+  transition: border-color 0.2s, box-shadow 0.2s;
 }
 
 .page-input:focus {
   outline: none;
-  border-color: rgba(59, 130, 246, 0.5); 
-  background-color: transparent;
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+  border-color: rgba(59, 130, 246, 0.6);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
 }
 
 .btn-done {
@@ -256,7 +343,7 @@
   color: #10b981;
   border: 1px solid #10b981;
   padding: 6px 12px;
-  border-radius: 6%;
+  border-radius: 6px;
   cursor: pointer;
   font-size: 0.85em;
   font-weight: 600;
@@ -266,10 +353,55 @@
   justify-content: center;
   gap: 4px;
 }
-.btn-done:hover { 
+.btn-done:hover {
   background-color: #10b981;
   color: #ffffff;
-  transform: translateY(-1px); 
+  transform: translateY(-1px);
+}
+
+.progress-done-text {
+  font-size: 0.85em;
+  font-weight: 600;
+  color: #10b981;
+  white-space: nowrap;
+}
+
+/* --- FOOTER KARTU RINGKAS --- */
+.book-card-footer {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.85em;
+}
+
+.book-card-meta-hint {
+  color: var(--text-muted);
+}
+
+.book-card-rating-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.book-detail-link {
+  background: none;
+  border: none;
+  padding: 4px 0;
+  font-size: 0.95em;
+  font-weight: 600;
+  color: #3b82f6;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.book-detail-link:hover {
+  text-decoration: underline;
 }
 
 /* --- TOAST NOTIFICATION --- */
@@ -288,13 +420,12 @@
   border-radius: 8px;
   color: white;
   font-weight: 500;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
   animation: slideIn 0.3s ease-out;
   display: flex;
   align-items: center;
   gap: 10px;
 }
-
 .toast.success { background-color: #10b981; }
 .toast.error { background-color: #ef4444; }
 .toast.info { background-color: #3b82f6; }
@@ -304,7 +435,7 @@
   to { transform: translateX(0); opacity: 1; }
 }
 
-/* --- MODAL BOX --- */
+/* --- MODAL UMUM --- */
 .modal-overlay {
   position: fixed;
   top: 0; left: 0; right: 0; bottom: 0;
@@ -314,6 +445,7 @@
   display: flex;
   justify-content: center;
   align-items: center;
+  padding: 16px;
   z-index: 5000;
 }
 
@@ -325,12 +457,12 @@
   border-radius: 12px;
   width: 90%;
   max-width: 400px;
-  box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
   animation: popIn 0.3s ease-out;
 }
 
-.modal-title {text-align: center; margin-top: 0;}
-.modal-box h3 { margin-top: 0; color: var(--text-heading);}
+.modal-title { text-align: center; margin-top: 0; }
+.modal-box h3 { margin-top: 0; color: var(--text-heading); }
 .modal-box p { color: var(--text-muted); font-size: 0.95em; line-height: 1.5; }
 
 .modal-input {
@@ -352,15 +484,16 @@
 }
 
 .btn-cancel {
-  background: var(--bg-section);
+  background-color: transparent;
   color: var(--text-main);
   border: 1px solid var(--border-color);
   padding: 8px 16px;
   border-radius: 6px;
   cursor: pointer;
   font-weight: 500;
+  transition: background 0.2s;
 }
-.btn-cancel:hover { background: var(--border-color); }
+.btn-cancel:hover { background-color: var(--border-color); }
 
 .btn-confirm {
   background: #3b82f6;
@@ -370,307 +503,25 @@
   border-radius: 6px;
   cursor: pointer;
   font-weight: 500;
+  transition: background 0.2s;
 }
 .btn-confirm:hover { background: #2563eb; }
+.btn-confirm:disabled { cursor: not-allowed; }
 
 @keyframes popIn {
   from { transform: scale(0.9); opacity: 0; }
   to { transform: scale(1); opacity: 1; }
 }
 
-
-/* --- ANIMASI KEMUNCULAN KARTU --- */
-@keyframes fadeUp {
-  from { opacity: 0; transform: translateY(30px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-/* --- SKELETON LOADING --- */
-.skeleton-card {
-  background: var(--bg-card);
-  border: 1px solid var(--border-color);
-  border-radius: 12px;
-  padding: 20px;
-  box-shadow: 0 4px 6px var(--shadow-color);
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  height: 200px;
-}
-
-.skeleton-box {
-  background: var(--border-color);
-  border-radius: 4px;
-  position: relative;
-  overflow: hidden;
-}
-
-/* Efek kilap putih (shimmer) yang bergerak */
-.skeleton-box::after {
-  content: "";
-  position: absolute;
-  top: 0; right: 0; bottom: 0; left: 0;
-  transform: translateX(-100%);
-  background-image: linear-gradient(
-    90deg,
-    rgba(255, 255, 255, 0) 0,
-    rgba(255, 255, 255, 0.2) 20%,
-    rgba(255, 255, 255, 0.2) 50%,
-    rgba(255, 255, 255, 0) 100%
-  );
-  animation: shimmer 1.5s infinite;
-}
-
-[data-theme="dark"] .skeleton-box::after {
-  background-image: linear-gradient(
-    90deg, 
-    rgba(255, 255, 255, 0) 0, 
-    rgba(255, 255, 255, 0.05) 20%, 
-    rgba(255, 255, 255, 0.05) 50%, 
-    rgba(255, 255, 255, 0) 100%
-  );
-}
-
-@keyframes shimmer {
-  100% { transform: translateX(100%); }
-}
-
-
-/* --- TAB NAVIGASI FILTER --- */
-.filter-container {
-  display: flex;
-  gap: 10px;
-  margin-top: 15px;
-  margin-bottom: 20px;
-  overflow-x: auto;
-  padding-bottom: 5px;
-}
-
-.tab-btn {
-  background: var(--bg-card);
-  border: 1px solid var(--border-color);
-  color: var(--text-muted);
-  padding: 8px 16px;
-  border-radius: 20px; 
-  cursor: pointer;
-  font-weight: 600;
-  font-size: 0.9em;
-  transition: all 0.2s ease;
-  white-space: nowrap;
-}
-
-.tab-btn:hover {
-  background: var(--bg-section);
-  color: var(--text-heading);
-}
-
-.tab-btn.active {
-  background: #3b82f6;
-  color: white;
-  border-color: #3b82f6;
-  box-shadow: 0 4px 10px rgba(59, 130, 246, 0.3);
-  transform: translateY(-1px);
-}
-
-
-/* --- TATA LETAK COVER PADA KARTU BUKU --- */
-.book-card-body {
-  display: flex;
-  gap: 15px;
-  margin-bottom: 15px;
-}
-
-.book-cover-img {
-  width: 65px;
-  height: 95px;
-  object-fit: cover;
-  border-radius: 6px;
-  box-shadow: 0 3px 6px var(--shadow-color);
-  flex-shrink: 0;
-}
-
-.book-cover-placeholder {
-  width: 65px;
-  height: 95px;
-  background-color: var(--bg-section);
-  border: 1px dashed var(--border-color);
-  border-radius: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.5em;
-  flex-shrink: 0;
-}
-
-.book-info {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-}
-
-
-/* --- WIDGET STATISTIK (READING INSIGHTS) --- */
-.stats-container {
-  display: flex;
-  justify-content: space-between;
-  gap: 15px;
-  margin-bottom: 35px;
-  width: 100%;
-}
-
-.stat-card {
-  flex: 1;
-  background: var(--bg-card);
-  border: 1px solid var(--border-color);
-  border-radius: 12px;
-  padding: 15px 20px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 4px 6px var(--shadow-color);
-  transition: transform 0.2s, box-shadow 0.2s;
-  text-align: center;
-}
-
-.stat-card:hover {
-  transform: translate(-3px);
-  box-shadow: 0 8px 12px var(--shadow-color);
-}
-
-.stat-value {
-  display: block;
-  align-items: center;
-  justify-self: center;
-  font-family: 'Inter', sans-serif;
-  font-size: 2.2em;
-  font-weight: 800;
-  color: #3b82f6;
-  margin-bottom: 2px;
-  line-height: 1;
-}
-
-.start-card.success .stat-value { color: #10b981;}
-
-.stat-label {
-  color: var(--text-muted);
-  font-size: 0.85em;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-
-/* --- FITUR RATING & ULASAN BUKU --- */
-.review-container {
-  margin-top: 15px;
-  padding-top: 15px;
-  border-top: 1px dashed var(--border-color);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.star-rating {
-  display: flex;
-  gap: 4px;
-}
-
-.star-icon {
-  cursor: pointer;
-  transition: transform 0.2s, filter 0.2s;
-}
-
-.star-icon:hover {
-  transform: scale(1.15);
-  filter: drop-shadow(0 0 4px rgba(251, 191, 36, 0.5));
-}
-
-.review-input {
-  width: 100%;
-  box-sizing: border-box;
-  max-width: 100%;
-  min-height: 65px;
-  padding: 10px 12px;
-  border: 1px solid transparent;
-  background-color: rgba(130, 130, 130, 0.1);
-  border-radius: 8px;
-  font-family: inherit;
-  font-size: 0.85em;
-  color: var(--text-main);
-  resize: vertical;
-  transition: all 0.2s;
-}
-
-.review-input:focus {
-  outline: none;
-  border-color: rgba(59, 130, 246, 0.5);
-  background-color: transparent;
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
-}
-
-/* -- Responsivitas Mobile -- */
-
-@media (max-width: 768px) {
-  .header {
-    flex-direction: column;
-    gap: 15px;
-    text-align: center;
-  }
-
-  .stats-container {
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .search-form {
-    flex-direction: column;
-  }
-
-  .btn-search {
-    width: 100%;
-  }
-
-  .filter-container {
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 8px;
-  }
-
-  .book-card-body {
-    flex-direction: column;
-    text-align: center;
-  }
-
-  .book-header {
-    flex-direction: column;
-    align-items: center;
-    gap: 10px;
-  }
-
-  .book-controls {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 12px;
-  }
-  
-  .page-input {
-    width: 100%;
-  }
-}
-
-
 /* --- MODAL KONFIRMASI HAPUS --- */
 .delete-modal {
-  background: var(--bg-card); 
+  background: var(--bg-card);
   border: 1px solid var(--border-color);
   border-radius: 16px;
   box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.4);
   max-width: 400px;
   text-align: center;
   padding: 30px 25px;
-  /* Animasi pop-up halus */
   animation: modalPop 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
 }
 
@@ -727,28 +578,408 @@
   transition: all 0.2s;
 }
 
-.btn-cancel {
-  background-color: transparent;
-  color: var(--text-main);
-  border: 1px solid var(--border-color);
-}
-
-.btn-cancel:hover {
-  background-color: var(--border-color);
-}
-
 .btn-confirm-delete {
   background-color: #ef4444;
   color: white;
   border: none;
 }
-
 .btn-confirm-delete:hover {
   background-color: #dc2626;
   transform: translateY(-1px);
   box-shadow: 0 4px 6px rgba(239, 68, 68, 0.2);
 }
 
+/* --- MODAL DETAIL BUKU --- */
+.detail-modal-box {
+  background: var(--bg-card);
+  max-width: 560px;
+  width: 100%;
+  max-height: 90vh;
+  overflow-y: auto;
+  text-align: left;
+  box-sizing: border-box;
+}
+
+.detail-modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 12px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.detail-modal-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.detail-sync-text {
+  font-size: 0.78em;
+  color: var(--text-muted);
+}
+
+.detail-close-btn {
+  background: transparent;
+  border: 1px solid var(--border-color);
+  color: var(--text-heading);
+  border-radius: 8px;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.detail-close-btn:hover {
+  background: var(--bg-section);
+}
+
+.detail-hero {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  margin-bottom: 18px;
+}
+
+.detail-cover-img {
+  width: 82px;
+  height: 118px;
+  flex-shrink: 0;
+}
+
+.detail-hero-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.detail-book-title {
+  margin: 0 0 4px 0;
+  font-size: 1.15em;
+  color: var(--text-heading);
+  line-height: 1.3;
+}
+
+.detail-book-author {
+  margin: 0 0 10px 0;
+  color: var(--text-muted);
+  font-size: 0.92em;
+}
+
+.detail-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.detail-meta-row .badge {
+  margin: 0;
+}
+
+.detail-page-range {
+  font-size: 0.85em;
+  color: var(--text-muted);
+}
+
+.detail-section {
+  margin-bottom: 16px;
+}
+
+.detail-progress-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.88em;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+.detail-progress-header strong {
+  color: var(--text-heading);
+}
+
+.detail-dates-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.detail-date-card {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.88em;
+  color: var(--text-heading);
+}
+
+.detail-date-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85em;
+  color: var(--text-muted);
+}
+
+.detail-review-section {
+  padding: 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  margin-bottom: 18px;
+}
+
+.detail-review-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 0.92em;
+  color: var(--text-heading);
+  margin-bottom: 10px;
+}
+
+.detail-star-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.star-rating {
+  display: flex;
+  gap: 4px;
+}
+
+.detail-star-btn {
+  background: none;
+  border: none;
+  padding: 2px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  transition: transform 0.15s ease;
+}
+.detail-star-btn:hover:not(:disabled) {
+  transform: scale(1.15);
+}
+.detail-star-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.detail-rating-value {
+  font-size: 0.88em;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.review-input {
+  width: 100%;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: 100px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-color);
+  background-color: transparent;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 0.9em;
+  color: var(--text-heading);
+  resize: vertical;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.review-input:focus {
+  outline: none;
+  border-color: rgba(59, 130, 246, 0.6);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
+}
+
+.detail-review-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
+.detail-char-count {
+  font-size: 0.8em;
+  color: var(--text-muted);
+}
+
+.detail-review-locked {
+  margin: 0;
+  font-size: 0.88em;
+  color: var(--text-muted);
+}
+
+.detail-modal-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-color);
+}
+
+.detail-delete-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #ef4444;
+  border-color: rgba(239, 68, 68, 0.35);
+}
+.detail-delete-btn:hover {
+  background: rgba(239, 68, 68, 0.08);
+}
+
+/* --- ANIMASI KEMUNCULAN KARTU --- */
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(30px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* --- SKELETON LOADING --- */
+.skeleton-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 20px;
+  box-shadow: 0 4px 6px var(--shadow-color);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 200px;
+}
+
+.skeleton-box {
+  background: var(--border-color);
+  border-radius: 4px;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Efek kilap putih (shimmer) yang bergerak */
+.skeleton-box::after {
+  content: "";
+  position: absolute;
+  top: 0; right: 0; bottom: 0; left: 0;
+  transform: translateX(-100%);
+  background-image: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0,
+    rgba(255, 255, 255, 0.2) 20%,
+    rgba(255, 255, 255, 0.2) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  animation: shimmer 1.5s infinite;
+}
+
+[data-theme="dark"] .skeleton-box::after {
+  background-image: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0,
+    rgba(255, 255, 255, 0.05) 20%,
+    rgba(255, 255, 255, 0.05) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+}
+
+@keyframes shimmer {
+  100% { transform: translateX(100%); }
+}
+
+/* --- TAB NAVIGASI FILTER --- */
+.filter-container {
+  display: flex;
+  gap: 10px;
+  margin-top: 15px;
+  margin-bottom: 20px;
+  overflow-x: auto;
+  padding-bottom: 5px;
+}
+
+.tab-btn {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  color: var(--text-muted);
+  padding: 8px 16px;
+  border-radius: 20px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.9em;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+.tab-btn:hover {
+  background: var(--bg-section);
+  color: var(--text-heading);
+}
+.tab-btn.active {
+  background: #3b82f6;
+  color: white;
+  border-color: #3b82f6;
+  box-shadow: 0 4px 10px rgba(59, 130, 246, 0.3);
+  transform: translateY(-1px);
+}
+
+/* --- WIDGET STATISTIK (READING INSIGHTS) --- */
+.stats-container {
+  display: flex;
+  justify-content: space-between;
+  gap: 15px;
+  margin-bottom: 35px;
+  width: 100%;
+}
+
+.stat-card {
+  flex: 1;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 15px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 6px var(--shadow-color);
+  transition: transform 0.2s, box-shadow 0.2s;
+  text-align: center;
+}
+.stat-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 8px 12px var(--shadow-color);
+}
+
+.stat-value {
+  display: block;
+  font-family: 'Inter', sans-serif;
+  font-size: 2.2em;
+  font-weight: 800;
+  color: #3b82f6;
+  margin-bottom: 2px;
+  line-height: 1;
+}
+
+.stat-card.success .stat-value { color: #10b981; }
+
+.stat-label {
+  color: var(--text-muted);
+  font-size: 0.85em;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+/* --- PANEL TARGET TAHUNAN & GRAFIK BULANAN --- */
 .insights-panel {
   background: var(--bg-section);
   border: 1px solid var(--border-color);
@@ -772,7 +1003,6 @@
   gap: 8px;
   color: var(--text-heading);
 }
-
 .insights-title-group h3 {
   margin: 0;
   font-size: 1.05em;
@@ -825,7 +1055,6 @@
   gap: 16px;
   flex-wrap: wrap;
 }
-
 .goal-summary-row > div {
   flex: 1;
   min-width: 220px;
@@ -849,7 +1078,6 @@
   background: rgba(37, 99, 235, 0.14);
   color: #3b82f6;
 }
-
 .goal-status-badge.reached {
   background: rgba(16, 185, 129, 0.16);
   color: #10b981;
@@ -941,12 +1169,10 @@
   opacity: 0.45;
   transition: height 0.25s ease;
 }
-
 .monthly-bar-fill.has-value {
   background: #3b82f6;
   opacity: 0.85;
 }
-
 .monthly-bar-fill.current.has-value {
   background: #10b981;
   opacity: 1;
@@ -956,47 +1182,12 @@
   font-size: 0.72em;
   color: var(--text-muted);
 }
-
 .monthly-bar-label.current {
   font-weight: 700;
   color: var(--text-heading);
 }
 
-@media (max-width: 600px) {
-  .monthly-chart {
-    gap: 4px;
-  }
-
-  .monthly-bar-label {
-    font-size: 0.62em;
-  }
-}
-
-/* Pencarian buku tidak ditemukan */
-.search-empty-state {
-  margin-top: 14px;
-  padding: 14px 16px;
-  border-radius: 10px;
-  border: 1px dashed var(--border-color);
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  color: var(--text-muted);
-  font-size: 0.92em;
-}
-
-.search-empty-state strong {
-  display: block;
-  color: var(--text-heading);
-  margin-bottom: 2px;
-}
-
-.search-empty-state p {
-  margin: 0;
-  font-size: 0.9em;
-}
-
-/* Toolbar Filter Server & Kontrol Pagination */
+/* --- TOOLBAR FILTER SERVER & KONTROL PAGINATION --- */
 .collection-toolbar {
   display: flex;
   justify-content: space-between;
@@ -1023,6 +1214,7 @@
 
 .collection-search-input {
   width: 100%;
+  box-sizing: border-box;
   padding: 9px 36px 9px 36px;
   border-radius: 8px;
   border: 1px solid var(--border-color);
@@ -1059,7 +1251,6 @@
   font-size: 0.88em;
   cursor: pointer;
 }
-
 .collection-select option {
   background: var(--bg-section);
   color: var(--text-heading);
@@ -1074,12 +1265,6 @@
   font-size: 0.84em;
   color: var(--text-muted);
   margin-bottom: 10px;
-}
-
-.book-grid.is-loading {
-  opacity: 0.6;
-  pointer-events: none;
-  transition: opacity 0.15s ease;
 }
 
 .pagination-bar {
@@ -1099,7 +1284,6 @@
   font-size: 0.9em;
   color: var(--text-muted);
 }
-
 .pagination-info strong {
   color: var(--text-heading);
 }
@@ -1115,13 +1299,69 @@
   align-items: center;
   gap: 4px;
 }
-
 .pagination-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
 
+/* --- RESPONSIVITAS MOBILE --- */
+@media (max-width: 768px) {
+  .header {
+    flex-direction: column;
+    gap: 15px;
+    text-align: center;
+  }
+
+  .stats-container {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .search-form {
+    flex-direction: column;
+  }
+
+  .btn-search {
+    width: 100%;
+  }
+
+  .filter-container {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .book-card-body {
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .book-card-body .book-cover-img,
+  .book-card-body .book-cover-placeholder,
+  .book-card-body .badge {
+    align-self: center;
+  }
+
+  .book-header {
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .book-title-btn {
+    text-align: center;
+  }
+}
+
 @media (max-width: 600px) {
+  .monthly-chart {
+    gap: 4px;
+  }
+
+  .monthly-bar-label {
+    font-size: 0.62em;
+  }
+
   .collection-controls-group,
   .pagination-bar {
     width: 100%;
@@ -1130,5 +1370,11 @@
   .pagination-bar {
     justify-content: center;
     text-align: center;
+  }
+}
+
+@media (max-width: 540px) {
+  .detail-dates-grid {
+    grid-template-columns: 1fr;
   }
 }

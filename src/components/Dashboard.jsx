@@ -3,7 +3,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 const API_URL = import.meta.env.VITE_API_URL || "https://reading-tracker-api-8jpa.onrender.com";
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
-import { Trash2, Sun, Moon, LogOut, CheckCircle, BookOpen, Star, AlertTriangle, Download, Target, BarChart3, Search, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { Trash2, Sun, Moon, LogOut, CheckCircle, BookOpen, Star, AlertTriangle, Download, Target, BarChart3, Search, ChevronLeft, ChevronRight, X, Calendar, MessageSquare } from 'lucide-react';
 import './Dashboard.css';
 
 const getFilenameFromContentDisposition = (headerValue, fallback = 'reading-tracker-books.csv') => {
@@ -88,6 +88,13 @@ function Dashboard() {
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [bookToDelete, setBookToDelete] = useState(null);
 
+  const [isDetailOpen, setIsDetailOpen] = useState(false);
+  const [detailBook, setDetailBook] = useState(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [detailError, setDetailError] = useState('');
+  const [reviewDraft, setReviewDraft] = useState('');
+  const [savingReview, setSavingReview] = useState(false);
+
   const [toast, setToast] = useState(null);
   const [modalConfig, setModalConfig] = useState({
     isOpen: false,
@@ -124,6 +131,9 @@ function Dashboard() {
   const statsReqIdRef = useRef(0);
   const booksReqIdRef = useRef(0);
   const skipBlurBookIdRef = useRef(null);
+  const detailReqIdRef = useRef(0);
+  const activeDetailIdRef = useRef(null);
+  const reviewDirtyRef = useRef(false);
 
   const showToast = useCallback((message, type = 'info') => {
     if (toastTimerRef.current) {
@@ -488,6 +498,100 @@ function Dashboard() {
     setBookToDelete(null);
   };
 
+  const closeDetailModal = useCallback(() => {
+    detailReqIdRef.current += 1;
+    activeDetailIdRef.current = null;
+    reviewDirtyRef.current = false;
+    setIsDetailOpen(false);
+    setDetailBook(null);
+    setLoadingDetail(false);
+    setDetailError('');
+    setReviewDraft('');
+    setSavingReview(false);
+  }, []);
+
+  const handleOpenDetail = useCallback(async (buku) => {
+    const token = localStorage.getItem('token');
+    if (!token) {
+      navigate('/login');
+      return;
+    }
+
+    const reqId = ++detailReqIdRef.current;
+    const isSameBook = activeDetailIdRef.current === buku.id;
+    activeDetailIdRef.current = buku.id;
+
+    if (!isSameBook || !reviewDirtyRef.current) {
+      reviewDirtyRef.current = false;
+      setReviewDraft(buku.review || '');
+    }
+
+    // Tampilkan data kartu lebih dulu agar modal terasa instan
+    setDetailBook(buku);
+    setDetailError('');
+    setLoadingDetail(true);
+    setIsDetailOpen(true);
+
+    try {
+      const response = await axios.get(`${API_URL}/books/${buku.id}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      if (reqId !== detailReqIdRef.current) return;
+
+      const freshBook = response.data?.book ?? response.data;
+      setDetailBook(freshBook);
+      if (!reviewDirtyRef.current) {
+        setReviewDraft(freshBook.review || '');
+      }
+    } catch (error) {
+      if (reqId !== detailReqIdRef.current) return;
+      const status = error.response?.status;
+
+      if (status === 401) {
+        localStorage.removeItem('token');
+        navigate('/login');
+        return;
+      }
+
+      if (status === 404 || status === 400) {
+        showToast(error.response?.data?.message || 'Buku tidak ditemukan.', 'error');
+        closeDetailModal();
+        if (status === 404) {
+          fetchBooks();
+          fetchStats(selectedYear);
+        }
+        return;
+      }
+
+      setDetailError('Gagal memuat data terbaru dari server. Menampilkan data tersimpan.');
+    } finally {
+      if (reqId === detailReqIdRef.current) {
+        setLoadingDetail(false);
+      }
+    }
+  }, [navigate, showToast, closeDetailModal, fetchBooks, fetchStats, selectedYear]);
+
+  // Tutup modal detail dengan Escape dan kunci scroll halaman belakang
+  useEffect(() => {
+    if (!isDetailOpen) return;
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && !isDeleteModalOpen) {
+        closeDetailModal();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isDetailOpen, isDeleteModalOpen, closeDetailModal]);
+
   // fungsi untuk update progress buku ke backend
   const handleUpdateProgres = async (buku, targetPage) => {
     const token = localStorage.getItem('token');
@@ -575,8 +679,10 @@ function Dashboard() {
         { headers: { Authorization: `Bearer ${token}` } }
       );
 
-      const updatedBook = response.data.book;
+      const updatedBook = response.data?.book;
       const hasRating = Object.prototype.hasOwnProperty.call(payload, 'rating');
+      const hasReview = Object.prototype.hasOwnProperty.call(payload, 'review');
+
       if (hasRating && sortBy === 'rating') {
         fetchBooks();
       } else {
@@ -585,20 +691,66 @@ function Dashboard() {
             if (item.id !== id) return item;
             return {
               ...item,
-              ...(hasRating ? { rating: updatedBook.rating } : {}),
-              ...(Object.prototype.hasOwnProperty.call(payload, 'review') ? { review: updatedBook.review } : {}),
+              ...(hasRating ? { rating: updatedBook?.rating ?? payload.rating } : {}),
+              ...(hasReview ? { review: updatedBook?.review ?? payload.review } : {}),
             };
           })
         );
       }
+
+      setDetailBook((prev) => {
+        if (!prev || prev.id !== id) return prev;
+        return {
+          ...prev,
+          ...(hasRating ? { rating: updatedBook?.rating ?? payload.rating } : {}),
+          ...(hasReview ? { review: updatedBook?.review ?? payload.review } : {}),
+        };
+      });
+
       if (hasRating) {
         fetchStats(selectedYear);
       }
 
-      showToast(response.data.message || "Ulasan berhasil disimpan!", "success");
+      showToast(response.data?.message || 'Ulasan berhasil disimpan!', 'success');
+      return { ok: true, book: updatedBook };
     } catch (error) {
-      showToast(error.response?.data?.message || "Gagal menyimpan ulasan.", "error");
+      if (error.response?.status === 401) {
+        localStorage.removeItem('token');
+        navigate('/login');
+        return { ok: false };
+      }
+      showToast(error.response?.data?.message || 'Gagal menyimpan ulasan.', 'error');
+      return { ok: false };
     }
+  };
+
+  const handleSaveDetailRating = async (star) => {
+    if (!detailBook || savingReview) return;
+    setSavingReview(true);
+    await handleUpdateReview(detailBook.id, { rating: Number(star) });
+    setSavingReview(false);
+  };
+
+  const handleSaveDetailReview = async () => {
+    if (!detailBook || savingReview) return;
+    if (reviewDraft.trim() === (detailBook.review || '').trim()) return;
+
+    const targetId = detailBook.id;
+    setSavingReview(true);
+    const result = await handleUpdateReview(targetId, { review: reviewDraft });
+    setSavingReview(false);
+
+    if (result.ok && activeDetailIdRef.current === targetId) {
+      setReviewDraft(result.book?.review ?? '');
+      reviewDirtyRef.current = false;
+    }
+  };
+
+  const handleDeleteFromDetail = () => {
+    if (!detailBook) return;
+    const id = detailBook.id;
+    closeDetailModal();
+    handleHapusBuku(id);
   };
 
   // Mengekspor seluruh koleksi buku ke file CSV dengan nama file dari header server
@@ -817,6 +969,13 @@ function Dashboard() {
 
   const modalEndNum = Number(modalConfig.inputHal);
 
+  const detailPercent =
+    detailBook && detailBook.endPage > 0
+      ? Math.round(((detailBook.currentPage || 0) / detailBook.endPage) * 100)
+      : 0;
+  const isReviewDirty =
+    detailBook !== null && reviewDraft.trim() !== (detailBook.review || '').trim();
+
   // UI SAAT LOADING (SKELETON ANIMATION)
   if (loading) {
     return (
@@ -920,6 +1079,202 @@ function Dashboard() {
               </button>
               <button className="btn-confirm-delete" onClick={executeHapusBuku}>
                 Ya, Hapus
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* === MODAL DETAIL BUKU (GET /books/:id) === */}
+      {isDetailOpen && detailBook && (
+        <div
+          className="modal-overlay"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeDetailModal();
+          }}
+        >
+          <div
+            className="modal-box detail-modal-box"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="detail-modal-title"
+          >
+            <div className="detail-modal-header">
+              <div className="detail-modal-heading">
+                <h3 id="detail-modal-title" className="modal-title" style={{ margin: 0 }}>
+                  Detail Buku
+                </h3>
+                {loadingDetail && <span className="detail-sync-text">Menyinkronkan...</span>}
+              </div>
+              <button
+                type="button"
+                className="detail-close-btn"
+                onClick={closeDetailModal}
+                aria-label="Tutup modal detail"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {detailError && (
+              <div className="stats-error-banner" style={{ marginBottom: '14px' }}>
+                <span>{detailError}</span>
+                <button
+                  type="button"
+                  className="btn-theme"
+                  onClick={() => handleOpenDetail(detailBook)}
+                >
+                  Coba Lagi
+                </button>
+              </div>
+            )}
+
+            <div className="detail-hero">
+              {detailBook.coverUrl ? (
+                <img
+                  src={detailBook.coverUrl}
+                  alt={detailBook.title}
+                  className="book-cover-img detail-cover-img"
+                />
+              ) : (
+                <div className="book-cover-placeholder detail-cover-img">
+                  <BookOpen size={28} color="var(--text-muted)" />
+                </div>
+              )}
+
+              <div className="detail-hero-info">
+                <h4 className="detail-book-title">{detailBook.title}</h4>
+                <p className="detail-book-author">{detailBook.author}</p>
+                <div className="detail-meta-row">
+                  <span className={`badge ${detailBook.status}`}>
+                    {terjemahkanStatus(detailBook.status)}
+                  </span>
+                  <span className="detail-page-range">
+                    Hal. {detailBook.startPage ?? 0} – {detailBook.endPage || '?'}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="detail-section">
+              <div className="detail-progress-header">
+                <span>Progres Baca</span>
+                <strong>
+                  {detailBook.currentPage ?? 0} / {detailBook.endPage || '?'} hal ({detailPercent}%)
+                </strong>
+              </div>
+              <div className="progress-container" style={{ marginBottom: 0 }}>
+                <div
+                  className={`progress-fill ${detailBook.status === 'completed' ? 'done' : ''}`}
+                  style={{ width: `${detailPercent}%` }}
+                ></div>
+              </div>
+            </div>
+
+            <div className="detail-dates-grid">
+              <div className="detail-date-card">
+                <span className="detail-date-label">
+                  <Calendar size={14} /> Tanggal Mulai
+                </span>
+                <strong>{formatTanggal(detailBook.startedAt) || 'Belum dimulai'}</strong>
+              </div>
+              <div className="detail-date-card">
+                <span className="detail-date-label">
+                  <Calendar size={14} /> Tanggal Selesai
+                </span>
+                <strong>{formatTanggal(detailBook.completedAt) || 'Belum selesai'}</strong>
+              </div>
+            </div>
+
+            <div className="detail-review-section">
+              <div className="detail-review-heading">
+                <MessageSquare size={15} />
+                <span>Rating & Ulasan</span>
+              </div>
+
+              {detailBook.status === 'completed' ? (
+                <>
+                  <div className="detail-star-row">
+                    <div className="star-rating">
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <button
+                          key={star}
+                          type="button"
+                          className="detail-star-btn"
+                          onClick={() => handleSaveDetailRating(star)}
+                          disabled={savingReview}
+                          aria-label={`Beri rating ${star} dari 5`}
+                        >
+                          <Star
+                            size={22}
+                            fill={(detailBook.rating || 0) >= star ? '#fbbf24' : 'none'}
+                            color={(detailBook.rating || 0) >= star ? '#fbbf24' : 'var(--border-color)'}
+                          />
+                        </button>
+                      ))}
+                    </div>
+                    <span className="detail-rating-value">
+                      {detailBook.rating > 0 ? `${detailBook.rating} / 5` : 'Belum dinilai'}
+                    </span>
+                  </div>
+
+                  <textarea
+                    className="review-input detail-review-textarea"
+                    placeholder="Bagaimana pendapat Anda tentang buku ini?..."
+                    maxLength={2000}
+                    value={reviewDraft}
+                    disabled={savingReview}
+                    onChange={(e) => {
+                      reviewDirtyRef.current = true;
+                      setReviewDraft(e.target.value);
+                    }}
+                  />
+
+                  <div className="detail-review-actions">
+                    <span className="detail-char-count">{reviewDraft.length} / 2000</span>
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      {isReviewDirty && (
+                        <button
+                          type="button"
+                          className="btn-cancel"
+                          disabled={savingReview}
+                          onClick={() => {
+                            reviewDirtyRef.current = false;
+                            setReviewDraft(detailBook.review || '');
+                          }}
+                        >
+                          Batal
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn-confirm"
+                        disabled={!isReviewDirty || savingReview}
+                        onClick={handleSaveDetailReview}
+                        style={{ opacity: !isReviewDirty || savingReview ? 0.6 : 1 }}
+                      >
+                        {savingReview ? 'Menyimpan...' : 'Simpan Ulasan'}
+                      </button>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <p className="detail-review-locked">
+                  Rating dan ulasan dapat diisi setelah buku selesai dibaca.
+                </p>
+              )}
+            </div>
+
+            <div className="detail-modal-footer">
+              <button
+                type="button"
+                className="btn-theme detail-delete-btn"
+                onClick={handleDeleteFromDetail}
+              >
+                <Trash2 size={15} /> Hapus Buku
+              </button>
+              <button type="button" className="btn-cancel" onClick={closeDetailModal}>
+                Tutup
               </button>
             </div>
           </div>
@@ -1329,22 +1684,45 @@ function Dashboard() {
                 <div>
                   <div className="book-card-body">
                     {buku.coverUrl ? (
-                      <img src={buku.coverUrl} alt={buku.title} className="book-cover-img" />
+                      <img
+                        src={buku.coverUrl}
+                        alt={buku.title}
+                        className="book-cover-img book-cover-clickable"
+                        onClick={() => handleOpenDetail(buku)}
+                        title="Lihat detail buku"
+                      />
                     ) : (
-                      <div className="book-cover-placeholder">📖</div>
+                      <div
+                        className="book-cover-placeholder book-cover-clickable"
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => handleOpenDetail(buku)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            handleOpenDetail(buku);
+                          }
+                        }}
+                        title="Lihat detail buku"
+                      >
+                        <BookOpen size={24} color="var(--text-muted)" />
+                      </div>
                     )}
 
                     <div className="book-info">
                       <div className="book-header" style={{ marginBottom: 0 }}>
                         <div>
-                          <h4 className="book-title">{buku.title}</h4>
+                          <h4 className="book-title">
+                            <button
+                              type="button"
+                              className="book-title-btn"
+                              onClick={() => handleOpenDetail(buku)}
+                              title="Lihat detail buku"
+                            >
+                              {buku.title}
+                            </button>
+                          </h4>
                           <p className="book-author">{buku.author}</p>
-                          {(buku.startedAt || buku.completedAt) && (
-                            <div style={{ fontSize: '0.75em', color: 'var(--text-muted)', marginTop: '6px', lineHeight: '1.4' }}>
-                              {buku.startedAt && <div>Mulai: {formatTanggal(buku.startedAt)}</div>}
-                              {buku.completedAt && <div>Selesai: {formatTanggal(buku.completedAt)}</div>}
-                            </div>
-                          )}
                         </div>
                         <button className="btn-delete" title="Hapus Buku" onClick={() => handleHapusBuku(buku.id)}>
                           <Trash2 size={18} />
@@ -1356,12 +1734,17 @@ function Dashboard() {
                     </div>
                   </div>
 
-                  <div className="progress-container">
+                  <div
+                    className="progress-container"
+                    style={{ marginBottom: buku.status === 'completed' ? '15px' : undefined }}
+                  >
                     <div className={`progress-fill ${buku.status === 'completed' ? 'done' : ''}`} style={{ width: `${persentase}%` }}></div>
                   </div>
-                  <div style={{ textAlign: 'right', fontSize: '0.8em', color: 'var(--text-muted)', marginBottom: '15px' }}>
-                    {persentase}% Selesai
-                  </div>
+                  {buku.status !== 'completed' && (
+                    <div style={{ textAlign: 'right', fontSize: '0.8em', color: 'var(--text-muted)', marginBottom: '15px' }}>
+                      {persentase}% Selesai
+                    </div>
+                  )}
                 </div>
 
                 <div className="book-controls">
@@ -1398,45 +1781,43 @@ function Dashboard() {
                     <span style={{ fontSize: '0.9em', color: 'var(--text-muted)' }}>/ {buku.endPage || '?'} hal</span>
                   </div>
 
-                  {buku.status !== 'completed' && buku.endPage > 0 && (
-                    <button
-                      className="btn-done"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => handleUpdateProgres(buku, buku.endPage)}
-                    >
-                      <CheckCircle size={16} /> Selesai
-                    </button>
+                  {buku.status === 'completed' ? (
+                    <span className="progress-done-text">{persentase}% Selesai</span>
+                  ) : (
+                    buku.endPage > 0 && (
+                      <button
+                        className="btn-done"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => handleUpdateProgres(buku, buku.endPage)}
+                      >
+                        <CheckCircle size={16} /> Selesai
+                      </button>
+                    )
                   )}
                 </div>
 
-                {/* Fitur Rating dan Ulasan (Hanya muncul jika buku tamat) */}
-                {buku.status === 'completed' && (
-                  <div className="review-container">
-                    <div className="star-rating">
-                      {[1, 2, 3, 4, 5].map((star) => (
-                        <Star
-                          key={star}
-                          size={20}
-                          fill={(buku.rating || 0) >= star ? "#fbbf24" : "none"}
-                          color={(buku.rating || 0) >= star ? "#fbbf24" : "var(--border-color)"}
-                          onClick={() => handleUpdateReview(buku.id, { rating: Number(star) })}
-                          className="star-icon"
-                        />
-                      ))}
-                    </div>
-                    <textarea
-                      className="review-input"
-                      placeholder="Bagaimana pendapat Anda tentang buku ini?..."
-                      maxLength={2000}
-                      defaultValue={buku.review || ''}
-                      onBlur={(e) => {
-                        const newReview = e.target.value;
-                        if (newReview.trim() === (buku.review || '').trim()) return;
-                        handleUpdateReview(buku.id, { review: newReview });
-                      }}
-                    />
-                  </div>
-                )}
+                <div className="book-card-footer">
+                  <span className="book-card-meta-hint">
+                    {buku.status === 'completed' ? (
+                      buku.rating > 0 ? (
+                        <span className="book-card-rating-chip">
+                          <Star size={14} fill="#fbbf24" color="#fbbf24" /> {buku.rating} / 5
+                        </span>
+                      ) : (
+                        'Belum dinilai'
+                      )
+                    ) : (
+                      `Hal. awal: ${buku.startPage ?? 0}`
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    className="book-detail-link"
+                    onClick={() => handleOpenDetail(buku)}
+                  >
+                    {buku.status === 'completed' ? 'Detail & Ulasan' : 'Lihat Detail'}
+                  </button>
+                </div>
               </li>
             );
           })}
