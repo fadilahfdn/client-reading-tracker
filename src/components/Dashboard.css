@@ -971,3 +971,27 @@
     font-size: 0.62em;
   }
 }
+
+/* Pencarian buku tidak ditemukan */
+.search-empty-state {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px dashed var(--border-color);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-muted);
+  font-size: 0.92em;
+}
+
+.search-empty-state strong {
+  display: block;
+  color: var(--text-heading);
+  margin-bottom: 2px;
+}
+
+.search-empty-state p {
+  margin: 0;
+  font-size: 0.9em;
+}

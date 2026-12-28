@@ -46,6 +46,7 @@ function Dashboard() {
   const [queryPencarian, setQueryPencarian] = useState('');
   const [hasilPencarian, setHasilPencarian] = useState([]);
   const [loadingCari, setLoadingCari] = useState(false);
+  const [lastSearchQuery, setLastSearchQuery] = useState('');
   const [loadingExport, setLoadingExport] = useState(false);
 
   const [selectedYear, setSelectedYear] = useState(CURRENT_YEAR);
@@ -210,6 +211,7 @@ function Dashboard() {
 
     setLoadingCari(true);
     setHasilPencarian([]);
+    setLastSearchQuery('');
     const token = localStorage.getItem('token');
 
     try {
@@ -220,6 +222,9 @@ function Dashboard() {
       });
 
       setHasilPencarian(response.data.results || []);
+      const results = Array.isArray(response.data?.results) ? response.data.results : [];
+      setHasilPencarian(results);
+      setLastSearchQuery(trimmedQuery);
     } catch (error) {
       showToast(error.response?.data?.message || "Terjadi kesalahan saat mencari buku.", "error");
     } finally {
@@ -282,6 +287,7 @@ function Dashboard() {
       fetchStats(selectedYear);
       setHasilPencarian([]);
       setQueryPencarian('');
+      setLastSearchQuery('');
       setModalConfig({ isOpen: false, bukuPilihan: null, inputHal: '300', startHal: '0' });
 
       // Jika tab saat ini bukan "Semua" atau "Belum Dibaca", pindahkan otomatis
@@ -958,7 +964,13 @@ function Dashboard() {
             className="search-input"
             placeholder="Ketik judul buku (contoh: Atomic Habits)"
             value={queryPencarian}
-            onChange={(e) => setQueryPencarian(e.target.value)}
+            onChange={(e) => {
+              const value = e.target.value;
+              setQueryPencarian(value);
+              if (!value.trim()) {
+                setLastSearchQuery('');
+              }
+            }}
           />
           <button type="submit" className="btn-search" disabled={loadingCari}>
             {loadingCari ? 'Mencari...' : 'Cari'}
@@ -986,6 +998,16 @@ function Dashboard() {
               </li>
             ))}
           </ul>
+        )}
+
+        {!loadingCari && lastSearchQuery && hasilPencarian.length === 0 && (
+          <div className="search-empty-state" role="status">
+            <BookOpen size={20} />
+            <div>
+              <strong>Buku "{lastSearchQuery}" tidak ditemukan</strong>
+              <p>Coba periksa ejaan judul atau gunakan kata kunci yang lebih singkat.</p>
+            </div>
+          </div>
         )}
       </div>
 
